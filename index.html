@@ -12,7 +12,7 @@
   --bg:#FAF9F6;--side:#F2F0EA;--sel:#E6E2D7;--hover:#EBE8E0;--line:#E3DFD5;
   --text:#24221F;--text2:#5E5A53;--sub:#9A958C;--acc:#B8860B;--accbg:#FFF4D6;
   --btn:#ECE9E1;--danger:#C0392B;--card:#FFFFFF;
-  --serif:"Songti SC","Noto Serif CJK SC","Source Han Serif SC","Source Han Serif CN","STSong","SimSun",Georgia,serif;
+  --serif:"Noto Serif SC","Songti SC","Noto Serif CJK SC","Source Han Serif SC","Source Han Serif CN","STSong","SimSun",Georgia,serif;
   --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
   --fs:18px;--measure:700px;
 }
@@ -66,7 +66,7 @@ kbd{font:11px var(--sans);color:var(--sub);border:1px solid var(--line);border-r
 #meta{flex:1;text-align:center;font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #scroll{flex:1;overflow-y:auto}
 .page{max-width:calc(var(--measure) + 112px);margin:0 auto;padding:28px 56px 40vh}
-#ed,#view{width:100%;font-family:var(--font,var(--serif));font-size:var(--fs);line-height:1.85;color:var(--text);letter-spacing:.02em}
+#ed,#view{width:100%;font-family:var(--font,var(--serif));font-weight:var(--fw,300);font-size:var(--fs);line-height:1.85;color:var(--text);letter-spacing:.02em}
 #ed{border:0;outline:none;resize:none;background:transparent;overflow:hidden;padding:0;min-height:60vh;caret-color:var(--acc)}
 #ed::placeholder{color:var(--sub)}
 #view{white-space:pre-wrap;word-break:break-word;cursor:text}
@@ -131,6 +131,20 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
 #lockPane button{margin-left:6px;background:var(--text);color:var(--bg);padding:10px 16px;border-radius:9px;font-weight:600}
 #lockMsg{color:var(--danger);font-size:12.5px;min-height:18px;margin-top:10px}
 .item .lk{color:var(--acc);margin-right:4px}
+.item{position:relative}
+.item[data-k]::before{content:"";position:absolute;left:2px;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--kc)}
+.item[data-k] .tt{color:var(--kc)}
+.item[data-k].on{background:color-mix(in srgb,var(--kc) 12%,transparent)}
+#kbar{display:flex;gap:6px;padding:2px 14px 8px;flex-wrap:wrap}
+#kbar:empty{display:none}
+#kbar button{height:22px;padding:0 9px;border-radius:11px;font-size:12px;border:1px solid var(--line);color:var(--text2);display:flex;align-items:center;gap:5px}
+#kbar button i{width:8px;height:8px;border-radius:50%;background:var(--kc)}
+#kbar button.on{background:var(--kc,var(--text));border-color:transparent;color:#fff}
+#kbar button.on i{background:#fff}
+.kdots{display:flex;gap:8px;padding:6px 10px 4px}
+.kdots span{width:18px;height:18px;border-radius:50%;cursor:pointer;background:var(--kc);box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.kdots span.on{outline:2px solid var(--kc);outline-offset:2px}
+.kdots span.none{background:none;border:1.5px dashed var(--sub);box-sizing:border-box}
 
 /* 历史版本 */
 #hist{position:fixed;inset:0;background:rgba(0,0,0,.28);display:none;align-items:center;justify-content:center;z-index:65}
@@ -161,6 +175,8 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
 }
 @media (min-width:761px){#backBtn{display:none}}
 </style>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5/300.css" media="print" onload="this.media='all'">
 </head>
 <body>
 
@@ -220,6 +236,7 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
       <button class="ico" id="newBtn" title="新建（Ctrl+N）">✎</button>
     </div>
     <div class="search"><input id="search" placeholder="搜索（Ctrl+K）" spellcheck="false"></div>
+    <div id="kbar"></div>
     <div id="list"></div>
     <div class="sfoot">
       <span id="status"><span class="dot" id="dot"></span>未连接</span>
@@ -228,7 +245,7 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
       <div class="menu" id="setMenu"><button class="ico" title="设置"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><div class="pop">
         <div class="group" style="padding:4px 8px">外观</div>
         <div class="seg" id="themeSeg"><button data-v="auto">自动</button><button data-v="light">浅色</button><button data-v="dark">深色</button></div>
-        <div class="seg" id="fontSeg"><button data-v="serif">宋体</button><button data-v="sans">黑体</button></div>
+        <div class="seg" id="fontSeg"><button data-v="serif">细宋</button><button data-v="sans">黑体</button></div>
         <div class="seg" id="widthSeg"><button data-v="620">窄</button><button data-v="700">中</button><button data-v="860">宽</button></div>
         <hr>
         <button id="allHist">历史版本 / 找回删除的篇…</button>
@@ -473,9 +490,10 @@ async function sync(force) {
         remote = await openBox(box);
         if (localStorage.getItem("qn_cfg")) try { localStorage.setItem("qn_box", rem.text); } catch (e) {}
       } else if (!salt) salt = crypto.getRandomValues(new Uint8Array(16));
+      if (!localStorage.getItem("qn_cfclean3")) { data = merge(data, remote); let k = 0; for (const n of data.notes) if (!n.tr && (n.cf || n.id < 0 || /（冲突副本 /.test((n.t || "").split("\n")[0]))) { n.tr = n.m = Date.now(); k++; } localStorage.setItem("qn_cfclean3", "1"); localStorage.setItem("qn_cfclean2", "1"); if (k) { dirty = true; toast("冲突副本功能已去掉，" + k + " 篇副本已移进回收站"); } }
       if (!localStorage.getItem("qn_cfclean2")) { data = merge(data, remote); const k = cleanConflicts(); localStorage.setItem("qn_cfclean2", "1"); if (k) { dirty = true; toast("已清理 " + k + " 篇多余的冲突副本（可在历史版本找回）"); } }
       purgeTrash();
-      copies += conflicts(data, remote, baseGet());
+      // 冲突副本功能已去掉：同一篇两边都改了，以最后修改的为准；被覆盖的版本可在「历史版本」找回
       const up = {notes: data.notes.filter(n => !n.lo), dels: data.dels};
       const merged = merge(up, remote);
       data = merge(data, merged);
@@ -489,7 +507,6 @@ async function sync(force) {
     errStreak = 0;
     status(dirty ? "有改动，待同步" : "已同步 " + nowT(), dirty ? "busy" : "");
     if (data.notes.some(n => n.lo)) saveLocal(); else if (!dirty) localStorage.removeItem("qn_local");
-    if (copies) toast("两边同时改了同一篇，另一边的版本已存为「冲突副本」");
     refresh();
   } catch (e) {
     if (wasDirty) dirty = true;
@@ -517,12 +534,25 @@ function esc(s) { return s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", 
 function hl(s, q) { if (!q) return esc(s); const i = s.toLowerCase().indexOf(q); if (i < 0) return esc(s); return esc(s.slice(0, i)) + "<mark>" + esc(s.slice(i, i + q.length)) + "</mark>" + esc(s.slice(i + q.length)); }
 
 function listTitle(n) { return isLocked(n.t) ? lockHint(n.t) : titleOf(n.t); }
+const KC = ["", "#E5484D", "#F2811D", "#D4A100", "#30A46C", "#0B84E0", "#8E4EC6"], KN = ["无", "红", "橙", "黄", "绿", "蓝", "紫"];
+let kFilter = 0;
+function drawKbar(live) {
+  const used = [...new Set(live.map(n => n.k || 0))].filter(k => k).sort();
+  const B = $("kbar"); B.innerHTML = "";
+  if (!used.length) { kFilter = 0; return; }
+  if (kFilter && !used.includes(kFilter)) kFilter = 0;
+  const mk = (k, label) => { const b = document.createElement("button"); if (k) b.style.setProperty("--kc", KC[k]); b.className = kFilter === k ? "on" : ""; b.innerHTML = (k ? "<i></i>" : "") + label; b.onclick = () => { kFilter = k; lastListSig = ""; refresh(); }; B.append(b); };
+  mk(0, "全部");
+  for (const k of used) mk(k, KN[k] + " " + live.filter(n => n.k === k).length);
+}
+function setColor(n, k) { if (k) n.k = k; else delete n.k; n.m = Date.now(); dirty = true; lastListSig = ""; refresh(); meta(); saveLocal(); next(150); }
 function refresh() {
   const live = data.notes.filter(n => !n.tr);
+  drawKbar(live);
   $("count").textContent = live.length ? live.length + " 篇" : "";
   const q = $("search").value.trim().toLowerCase();
-  const arr = [...live].sort((a, b) => b.u - a.u).filter(n => !q || (isLocked(n.t) ? (plainOf(n) || lockHint(n.t)) : n.t).toLowerCase().includes(q));
-  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "") + (n.lo ? "l" : "")).join(",");
+  const arr = [...live].sort((a, b) => b.u - a.u).filter(n => !kFilter || n.k === kFilter).filter(n => !q || (isLocked(n.t) ? (plainOf(n) || lockHint(n.t)) : n.t).toLowerCase().includes(q));
+  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "") + (n.lo ? "l" : "") + (n.k || "")).join(",") + "|" + kFilter;
   if (sig !== lastListSig) {
     lastListSig = sig;
     const L = $("list"); L.innerHTML = "";
@@ -530,6 +560,7 @@ function refresh() {
     const add = n => {
       const d = document.createElement("div");
       d.className = "item" + (n.id === current ? " on" : "");
+      if (n.k) { d.dataset.k = n.k; d.style.setProperty("--kc", KC[n.k]); }
       const lk = isLocked(n.t), pt = plainOf(n);
       const pv0 = n.lo ? "💻 仅本机 · " : "";
       let pv = lk ? (pt != null ? "已解锁 · 离开这篇自动锁上" : "已加密 · 点开输入密码") : previewOf(n.t);
@@ -691,6 +722,7 @@ function applyPrefs() {
   r.setProperty("--fs", (prefs.fs || 18) + "px");
   r.setProperty("--measure", (prefs.width || 700) + "px");
   r.setProperty("--font", prefs.font === "sans" ? "var(--sans)" : "var(--serif)");
+  r.setProperty("--fw", prefs.font === "sans" ? "400" : "300");
   for (const [seg, v] of [["themeSeg", th], ["fontSeg", prefs.font || "serif"], ["widthSeg", String(prefs.width || 700)]])
     $(seg).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   localStorage.setItem("qn_ui", JSON.stringify(prefs));
@@ -741,6 +773,8 @@ function showLogin(msg) {
   $("setup").style.display = "none";
   $("login").style.display = "flex";
   $("loginMsg").textContent = msg || "";
+  const hasLocal = !!(localStorage.getItem("qn_cfg") && localStorage.getItem("qn_box"));
+  $("lPass").placeholder = hasLocal ? "账户密码，或同步口令" : "";
   $("lUser").value = localStorage.getItem("qn_acct") || $("lUser").value;
   setTimeout(() => ($("lUser").value ? $("lPass") : $("lUser")).focus(), 50);
 }
@@ -749,13 +783,25 @@ async function fetchAcct(path) {
   try { const r = await fetch("https://api.github.com/repos/" + SITE_REPO + "/contents/" + path, {cache: "no-store", headers: {Accept: "application/vnd.github.raw+json"}}); if (r.ok) return await r.text(); } catch (e) {}
   return null;
 }
+// 本机已保存连接（锁定后）：直接用同步口令解锁，不依赖网上的账户文件
+async function localUnlock(pw) {
+  let c = null; try { c = JSON.parse(localStorage.getItem("qn_cfg") || sessionStorage.getItem("qn_cfg") || "null"); } catch (e) {}
+  const box = localStorage.getItem("qn_box");
+  if (!c || !box) return false;
+  const old = pass; pass = pw; keyCache = {};
+  try { const b = JSON.parse(box); await openBox(b); cfg = c; salt = unb64(b.salt); if ($("lRem").checked) localStorage.setItem("qn_pass", pw); else sessionStorage.setItem("qn_pass", pw); return true; }
+  catch (e) { pass = old; keyCache = {}; return false; }
+}
 async function login() {
   const user = $("lUser").value, pw = $("lPass").value;
-  if (!user.trim() || !pw) return $("loginMsg").textContent = "请输入账户名和密码";
+  if (!pw) return $("loginMsg").textContent = "请输入密码";
   $("lGo").disabled = true; $("loginMsg").textContent = ""; $("lGo").textContent = "登录中…";
+  if (await localUnlock(pw)) { $("lPass").value = ""; $("lGo").disabled = false; $("lGo").textContent = "登录"; return enter(); }
+  if (!user.trim()) { $("lGo").disabled = false; $("lGo").textContent = "登录"; return $("loginMsg").textContent = "请输入账户名"; }
   try {
     const text = await fetchAcct(await acctPath(user));
-    if (!text) throw 0;
+    if (!text && localStorage.getItem("qn_box") && localStorage.getItem("qn_cfg")) { $("loginMsg").textContent = "口令不对。这台电脑锁定后，输入同步口令即可解锁"; $("lGo").disabled = false; $("lGo").textContent = "登录"; $("lPass").select(); return; }
+    if (!text) { $("loginMsg").textContent = "网上找不到这个账户（账户可能没保存成功）。请点下面「用配置码连接」，进去后在 ⚙ 里重新设置账户"; $("lGo").disabled = false; $("lGo").textContent = "登录"; return; }
     const box = JSON.parse(text);
     let o;
     try { o = JSON.parse(td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(box.iv)}, await derive(acctSecret(user, pw), unb64(box.salt), box.iter || AITER), unb64(box.ct)))); } catch (e) { throw 0; }
@@ -796,8 +842,14 @@ async function setupAccount(first) {
   } catch (e) {
     // 令牌没有网站仓库的写权限：改用 GitHub 网页新建文件（需要你在 GitHub 上已登录）
     localStorage.setItem("qn_acct", user.trim());
-    alert("同步令牌没有网站仓库的写权限，所以改用 GitHub 网页保存：\n\n接下来会打开一个已经填好内容的 GitHub 页面，点右上角绿色的「Commit changes」，再确认一次即可。");
-    window.open("https://github.com/" + SITE_REPO + "/new/main?filename=" + encodeURIComponent(path) + "&value=" + encodeURIComponent(body), "_blank");
+    const url = "https://github.com/" + SITE_REPO + "/new/main?filename=" + encodeURIComponent(path) + "&value=" + encodeURIComponent(body);
+    const ov = document.createElement("div");
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:200;display:flex;align-items:center;justify-content:center";
+    ov.innerHTML = '<div style="background:var(--card);color:var(--text);border-radius:14px;padding:22px 24px;max-width:420px;line-height:1.7;font-size:14px"><b style="font-size:16px">还差一步：在 GitHub 上保存账户</b><p style="margin:10px 0 16px">同步令牌没有网站仓库的写权限。点下面的按钮打开 GitHub（已填好内容），点右上角绿色「Commit changes」再确认一次。保存后约 1 分钟生效。<br><b>没点保存的话，以后用账户名登录会失败。</b></p><a target="_blank" rel="noopener" style="display:block;text-align:center;background:var(--acc);color:#fff;border-radius:9px;padding:10px;text-decoration:none;font-weight:600">打开 GitHub 保存账户</a><button style="display:block;margin:10px auto 0;color:var(--sub)">关闭</button></div>';
+    ov.querySelector("a").href = url;
+    ov.querySelector("a").onclick = () => setTimeout(() => ov.remove(), 300);
+    ov.querySelector("button").onclick = () => ov.remove();
+    document.body.append(ov);
   }
 }
 $("lGo").onclick = login;
@@ -1075,6 +1127,11 @@ function ctxShow(e, items) {
   const C = $("ctx"); C.innerHTML = "";
   for (const it of items) {
     if (it === "-") { C.append(document.createElement("hr")); continue; }
+    if (it.kdots) {
+      const row = document.createElement("div"); row.className = "kdots";
+      KC.forEach((c, k) => { const sp = document.createElement("span"); sp.title = KN[k]; if (k) sp.style.setProperty("--kc", c); else sp.className = "none"; if ((it.kdots.k || 0) === k) sp.classList.add("on"); sp.onmousedown = ev => ev.preventDefault(); sp.onclick = () => { ctxHide(); setColor(it.kdots, k); }; row.append(sp); });
+      C.append(row); continue;
+    }
     const b = document.createElement("button");
     b.innerHTML = esc(it[0]) + (it[2] ? "<kbd>" + esc(it[2]) + "</kbd>" : "");
     if (it[3]) b.className = it[3];
@@ -1099,6 +1156,7 @@ function ctxList(n, e) {
     ["打开", () => select(n.id)],
     ["复制全文", open ? () => copyNote(n) : null],
     [n.p ? "取消置顶" : "置顶", () => togglePin(n)],
+    {kdots: n},
     "-",
     [lk ? "移除加密" : "加密这篇…", () => lockNote(n)],
     ...(lk && opened.has(n.id) ? [["立即锁上", () => relock(n.id)]] : []),
@@ -1126,6 +1184,7 @@ $("ed").addEventListener("contextmenu", e => {
     ["插入当前时间", () => insertAtCursor(stamp)],
     ["插入分隔线", () => insertAtCursor("\n——————\n")],
     "-",
+    ...(n ? [{kdots: n}] : []),
     ["复制全文", n ? () => copyNote(n) : null],
     ["阅读模式", n ? () => { flushEdit(); setReading(true); } : null, "Ctrl+E"],
     ["历史版本…", n ? () => openHist(n.id) : null],
@@ -1169,7 +1228,6 @@ $("lock").onclick = async () => {
   flushEdit(); if (dirty) await sync();
   pass = null; keyCache = {}; opened.clear(); data = {notes: [], dels: {}}; clearTimeout(timer);
   sessionStorage.clear(); localStorage.removeItem("qn_pass"); // 本机缓存都是密文，保留（离线改动、仅本机的篇不会因锁定而丢）
-  if (localStorage.getItem("qn_acct")) localStorage.removeItem("qn_cfg");
   select(null); status("已锁定"); showLogin("已锁定");
 };
 $("logout").onclick = () => { if (!confirm("清除这台电脑上保存的令牌、口令和缓存？GitHub 上的记录和登录账户不受影响。")) return; const ui = localStorage.getItem("qn_ui"); localStorage.clear(); sessionStorage.clear(); if (ui) localStorage.setItem("qn_ui", ui); location.reload(); };
