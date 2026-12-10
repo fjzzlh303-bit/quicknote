@@ -71,6 +71,9 @@ kbd{font:11px var(--sans);color:var(--sub);border:1px solid var(--line);border-r
 #ed::placeholder{color:var(--sub)}
 #view{white-space:pre-wrap;word-break:break-word;cursor:text}
 #view a{color:var(--acc);text-decoration:underline;text-underline-offset:3px}
+#view .ck{cursor:pointer;color:var(--acc);font-weight:600;padding:0 2px;border-radius:3px;user-select:none}
+#view .ck:hover{background:var(--hover)}
+#view .dn{color:var(--sub);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--sub) 60%,transparent)}
 #ed::first-line,#view::first-line{font-weight:700;font-size:1.25em}
 .empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--sub);gap:10px}
 .empty b{font-size:15px;color:var(--text2);font-weight:500}
@@ -175,8 +178,6 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
 }
 @media (min-width:761px){#backBtn{display:none}}
 </style>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5/300.css" media="print" onload="this.media='all'">
 </head>
 <body>
 
@@ -270,6 +271,7 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
       <button class="ico" id="fsUp" title="字号增大">A+</button>
       <button class="ico" id="modeBtn" title="阅读 / 编辑（Ctrl+E）">👁</button>
       <button class="ico" id="pinBtn" title="置顶">📌</button>
+      <button id="todoBtn" title="待办（Ctrl+Enter）：当前行变成 ☐ 待办，阅读模式下点 ☐ 打勾" style="color:var(--text2);font-size:15px">☐</button>
       <button id="copyBtn" title="复制全文" style="color:var(--text2);font-size:13px">复制</button>
       <div class="menu" id="noteMenu"><button class="ico" title="更多">⋯</button><div class="pop">
         <button data-f="md">导出 Markdown<kbd>.md</kbd></button>
@@ -565,7 +567,7 @@ function refresh() {
       const pv0 = n.lo ? "💻 仅本机 · " : "";
       let pv = lk ? (pt != null ? "已解锁 · 离开这篇自动锁上" : "已加密 · 点开输入密码") : previewOf(n.t);
       if (q && !lk && !titleOf(n.t).toLowerCase().includes(q)) { const i = n.t.toLowerCase().indexOf(q); pv = n.t.slice(Math.max(0, i - 20), i + 100).replace(/\s+/g, " "); }
-      d.innerHTML = '<div class="tt">' + (lk ? '<span class="lk">' + (pt != null ? "🔓" : "🔒") + "</span>" : "") + hl(listTitle(n), q) + '</div>' + (pv ? '<div class="pv">' + hl(pv, lk ? "" : q) + '</div>' : "") + '<div class="tm">' + pv0 + when(n.u) + (lk ? "" : " · " + n.t.length + " 字") + "</div>";
+      d.innerHTML = '<div class="tt">' + (lk ? '<span class="lk">' + (pt != null ? "🔓" : "🔒") + "</span>" : "") + hl(listTitle(n), q) + '</div>' + (pv ? '<div class="pv">' + hl(pv, lk ? "" : q) + '</div>' : "") + '<div class="tm">' + pv0 + when(n.u) + (lk ? "" : " · " + (ckCount(n.t) || n.t.length + " 字")) + "</div>";
       d.onclick = () => select(n.id);
       d.oncontextmenu = e => { e.preventDefault(); ctxList(n, e); };
       L.append(d);
@@ -687,7 +689,33 @@ function flushEdit() {
   if (!syncing) next(200); else again = true;
 }
 function grow() { const e = $("ed"); e.style.height = "auto"; e.style.height = e.scrollHeight + "px"; }
-function linkify(t) { return esc(t).replace(/https?:\/\/[^\s<，。、）)】\]"]+/g, u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + "</a>"); }
+function linkify0(t) { return esc(t).replace(/https?:\/\/[^\s<，。、）)】\]"]+/g, u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + "</a>"); }
+// 待办清单：行首 ☐ / ☑，阅读模式下点一下切换
+const CK_RE = /^([ \t]*)([☐☑])/;
+function linkify(t) {
+  let off = 0;
+  return t.split("\n").map(line => {
+    const m = line.match(CK_RE), at = off; off += line.length + 1;
+    if (!m) return linkify0(line);
+    const i = at + m[1].length, done = m[2] === "☑";
+    return m[1] + '<span class="ck' + (done ? " on" : "") + '" data-i="' + i + '">' + m[2] + "</span>" + (done ? '<span class="dn">' + linkify0(line.slice(m[0].length)) + "</span>" : linkify0(line.slice(m[0].length)));
+  }).join("\n");
+}
+function setEdText(nt) { const ed = $("ed"); ed.value = nt; ed.dispatchEvent(new Event("input")); flushEdit(); }
+function toggleCk(i) {
+  const n = find(current); if (!n) return;
+  const t = plainOf(n); if (t == null || (t[i] !== "☐" && t[i] !== "☑")) return;
+  setEdText(t.slice(0, i) + (t[i] === "☐" ? "☑" : "☐") + t.slice(i + 1));
+  if (reading) $("view").innerHTML = linkify($("ed").value);
+}
+function toggleTodoLine() {
+  const ed = $("ed"), v = ed.value, c = ed.selectionStart;
+  const ls = v.lastIndexOf("\n", c - 1) + 1;
+  const m = v.slice(ls).match(/^[☐☑] ?/);
+  ed.focus(); ed.setSelectionRange(ls, ls + (m ? m[0].length : 0));
+  document.execCommand("insertText", false, m ? "" : "☐ ");
+}
+function ckCount(t) { const a = t.match(/^[ \t]*[☐☑]/gm); if (!a) return ""; const d = a.filter(x => x.trim() === "☑").length; return d + "/" + a.length + " 完成"; }
 function setReading(r) {
   reading = r;
   if ($("lockPane").style.display === "block") return;
@@ -869,8 +897,19 @@ $("syncBtn").onclick = () => { etag = null; sync(); };
 $("ed").addEventListener("input", () => { grow(); pendingEdit = true; meta(); clearTimeout(editTimer); editTimer = setTimeout(flushEdit, 300); });
 $("ed").addEventListener("keydown", e => {
   if (e.key === "Tab" && !e.ctrlKey) { e.preventDefault(); document.execCommand("insertText", false, "  "); }
+  if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
+    const ed = $("ed"), v = ed.value, c = ed.selectionStart;
+    if (c !== ed.selectionEnd) return;
+    const ls = v.lastIndexOf("\n", c - 1) + 1, line = v.slice(ls, c), m = line.match(/^([ \t]*)[☐☑] ?/);
+    if (!m) return;
+    e.preventDefault();
+    if (line.trim() === line.match(/[☐☑]/)[0]) { ed.setRangeText("", ls, c, "end"); ed.dispatchEvent(new Event("input")); }
+    else document.execCommand("insertText", false, "\n" + m[1] + "☐ ");
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); toggleTodoLine(); }
 });
-$("view").ondblclick = () => setReading(false);
+$("view").ondblclick = e => { if (!e.target.closest(".ck")) setReading(false); };
+$("view").addEventListener("click", e => { const c = e.target.closest(".ck"); if (c) { e.preventDefault(); toggleCk(+c.dataset.i); } });
 $("modeBtn").onclick = () => { flushEdit(); setReading(!reading); };
 $("sideBtn").onclick = () => $("app").classList.toggle("focus");
 $("backBtn").onclick = () => select(null);
@@ -878,6 +917,7 @@ $("fsUp").onclick = () => { prefs.fs = Math.min(26, (prefs.fs || 18) + 1); apply
 $("fsDown").onclick = () => { prefs.fs = Math.max(14, (prefs.fs || 18) - 1); applyPrefs(); };
 $("pinBtn").onclick = () => togglePin(find(current));
 $("copyBtn").onclick = () => copyNote(find(current));
+$("todoBtn").onclick = () => { if (reading) setReading(false); toggleTodoLine(); };
 $("delBtn").onclick = () => { const n = find(current); if (!n) return select(null); delNote(n); };
 document.querySelectorAll("#noteMenu [data-f]").forEach(b => b.onclick = () => {
   flushEdit(); exportNote(find(current), b.dataset.f);
@@ -1183,6 +1223,7 @@ $("ed").addEventListener("contextmenu", e => {
     "-",
     ["插入当前时间", () => insertAtCursor(stamp)],
     ["插入分隔线", () => insertAtCursor("\n——————\n")],
+    ["本行变成待办 ☐", () => toggleTodoLine(), "Ctrl+Enter"],
     "-",
     ...(n ? [{kdots: n}] : []),
     ["复制全文", n ? () => copyNote(n) : null],
@@ -1218,7 +1259,7 @@ $("exportAll").onclick = () => {
   const s = [...data.notes].sort((a, b) => b.c - a.c).map(n => "==== " + full(n.c) + (n.p ? " [置顶]" : "") + " ====\n" + n.t + "\n").join("\n");
   download("速记备份_" + full(Date.now()).replace(/[- :]/g, "") + ".txt", s, "text/plain");
 };
-$("shortcuts").onclick = () => alert("Ctrl + N　新建\nCtrl + K　搜索\nCtrl + E　阅读 / 编辑\nCtrl + \\　专注模式（隐藏列表）\nCtrl + S　立即同步\nCtrl + ↑ / ↓　上一篇 / 下一篇\nEsc　　　关闭菜单 / 清空搜索");
+$("shortcuts").onclick = () => alert("Ctrl + N　新建\nCtrl + K　搜索\nCtrl + E　阅读 / 编辑\nCtrl + \\　专注模式（隐藏列表）\nCtrl + S　立即同步\nCtrl + Enter　本行变成待办 ☐\nCtrl + ↑ / ↓　上一篇 / 下一篇\nEsc　　　关闭菜单 / 清空搜索");
 for (const s of ["themeSeg", "fontSeg", "widthSeg"]) $(s).querySelectorAll("button").forEach(b => b.onclick = e => {
   e.stopPropagation();
   const k = {themeSeg: "theme", fontSeg: "font", widthSeg: "width"}[s];
@@ -1271,6 +1312,8 @@ window.addEventListener("resize", grow);
   if (last && find(last) && !find(last).tr && window.innerWidth > 760) { reading = true; select(last); }
   idleReset(); sync();
 })();
+// 细宋字体：页面加载完再去取，取不到就用系统宋体，不影响打字
+window.addEventListener("load", () => setTimeout(() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5/300.css"; document.head.append(l); }, 300));
 // PWA：可安装到桌面，断网也能打开
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
