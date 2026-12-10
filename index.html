@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#F7F5EF"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#FAF9F6">
 <title>速记</title>
@@ -222,6 +223,7 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
     <div id="list"></div>
     <div class="sfoot">
       <span id="status"><span class="dot" id="dot"></span>未连接</span>
+      <button class="ico" id="modeSw" title="切换 离线 / 同步 模式">☁</button>
       <button class="ico" id="syncBtn" title="立即同步">↻</button>
       <div class="menu" id="setMenu"><button class="ico" title="设置">⚙</button><div class="pop">
         <div class="group" style="padding:4px 8px">外观</div>
@@ -417,8 +419,11 @@ function saveLocal() {
   clearTimeout(saveT);
   saveT = setTimeout(async () => { if (!salt || !pass || !localStorage.getItem("qn_cfg")) return; try { localStorage.setItem("qn_local", await seal(data, salt)); } catch (e) {} }, 500);
 }
+let offline = localStorage.getItem("qn_offline") === "1";
+function offStatus() { const k = data.notes.filter(n => { const b = (baseGet() || {})[n.id]; return b == null || b !== mod(n); }).length; status("✈ 离线模式" + (dirty || k ? " · 本机有未上传改动" : ""), "busy"); }
 async function sync(force) {
   if (!cfg || !pass) return;
+  if (offline) { clearTimeout(timer); offStatus(); return; }
   if (syncing) { again = true; return; }
   // 智能推送：停顿就推，连续输入时最多每 3 秒提交一次；切走或关闭页面时立刻推
   if (dirty && force !== true && Date.now() - lastPush < 3000) { next(lastPush + 3000 - Date.now()); return; }
@@ -440,7 +445,8 @@ async function sync(force) {
         if (localStorage.getItem("qn_cfg")) try { localStorage.setItem("qn_box", rem.text); } catch (e) {}
       } else if (!salt) salt = crypto.getRandomValues(new Uint8Array(16));
       copies += conflicts(data, remote, baseGet());
-      const merged = merge(data, remote);
+      const up = {notes: data.notes.filter(n => !n.lo), dels: data.dels};
+      const merged = merge(up, remote);
       data = merge(data, merged);
       if (rem.text && !differs(merged, remote)) { baseSet(merged); break; }
       const r = await gh("PUT", "application/vnd.github+json", {message: "sync from web", content: b64(te.encode(await seal(merged, salt))), ...(rem.sha ? {sha: rem.sha} : {})});
@@ -451,7 +457,7 @@ async function sync(force) {
     }
     errStreak = 0;
     status(dirty ? "有改动，待同步" : "已同步 " + nowT(), dirty ? "busy" : "");
-    if (!dirty) localStorage.removeItem("qn_local");
+    if (data.notes.some(n => n.lo)) saveLocal(); else if (!dirty) localStorage.removeItem("qn_local");
     if (copies) toast("两边同时改了同一篇，另一边的版本已存为「冲突副本」");
     refresh();
   } catch (e) {
@@ -467,6 +473,7 @@ async function sync(force) {
 function next(ms) {
   clearTimeout(timer);
   if (!pass) return;
+  if (offline) { offStatus(); return; }
   if (ms == null) ms = document.hidden ? 30000 : (errStreak ? Math.min(30000, POLL << Math.min(errStreak, 4)) : POLL);
   timer = setTimeout(sync, ms);
 }
@@ -483,7 +490,7 @@ function refresh() {
   $("count").textContent = data.notes.length ? data.notes.length + " 篇" : "";
   const q = $("search").value.trim().toLowerCase();
   const arr = [...data.notes].sort((a, b) => b.u - a.u).filter(n => !q || (isLocked(n.t) ? (plainOf(n) || lockHint(n.t)) : n.t).toLowerCase().includes(q));
-  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "")).join(",");
+  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "") + (n.lo ? "l" : "")).join(",");
   if (sig !== lastListSig) {
     lastListSig = sig;
     const L = $("list"); L.innerHTML = "";
@@ -492,9 +499,10 @@ function refresh() {
       const d = document.createElement("div");
       d.className = "item" + (n.id === current ? " on" : "");
       const lk = isLocked(n.t), pt = plainOf(n);
-      let pv = lk ? (pt != null ? "已解锁 · 本次打开期间可编辑" : "已加密 · 点开输入密码") : previewOf(n.t);
+      const pv0 = n.lo ? "💻 仅本机 · " : "";
+      let pv = lk ? (pt != null ? "已解锁 · 离开这篇自动锁上" : "已加密 · 点开输入密码") : previewOf(n.t);
       if (q && !lk && !titleOf(n.t).toLowerCase().includes(q)) { const i = n.t.toLowerCase().indexOf(q); pv = n.t.slice(Math.max(0, i - 20), i + 100).replace(/\s+/g, " "); }
-      d.innerHTML = '<div class="tt">' + (lk ? '<span class="lk">' + (pt != null ? "🔓" : "🔒") + "</span>" : "") + hl(listTitle(n), q) + '</div>' + (pv ? '<div class="pv">' + hl(pv, lk ? "" : q) + '</div>' : "") + '<div class="tm">' + when(n.u) + (lk ? "" : " · " + n.t.length + " 字") + "</div>";
+      d.innerHTML = '<div class="tt">' + (lk ? '<span class="lk">' + (pt != null ? "🔓" : "🔒") + "</span>" : "") + hl(listTitle(n), q) + '</div>' + (pv ? '<div class="pv">' + hl(pv, lk ? "" : q) + '</div>' : "") + '<div class="tm">' + pv0 + when(n.u) + (lk ? "" : " · " + n.t.length + " 字") + "</div>";
       d.onclick = () => select(n.id);
       d.oncontextmenu = e => { e.preventDefault(); ctxList(n, e); };
       L.append(d);
@@ -540,6 +548,7 @@ function meta() {
 }
 function select(id, isNew) {
   flushEdit();
+  const prev = current; if (prev != null && prev !== id && opened.has(prev)) { const pn = find(prev); if (pn && isLocked(pn.t)) setTimeout(() => { opened.delete(prev); lastListSig = ""; refresh(); }, 50); }
   if (current === draftId && current !== id) draftId = null;
   current = id;
   const has = id != null;
@@ -825,7 +834,7 @@ function ask(title, desc, fields, okText) {
 
 // ================= 单篇加密 / 移除加密 =================
 async function lockNote(n) {
-  if (!n) return; flushEdit();
+  flushEdit(); if (n) n = find(n.id); if (!n) return toast("先写点内容再加密");
   if (isLocked(n.t)) return unlockForever(n);
   const fields = [{label: "这篇的密码", type: "password"}, {label: "再输一次", type: "password"}, {label: "列表里显示的标题（别人能看到）", value: "加密记录"}];
   fields.check = v => !v[0] ? "密码不能为空" : v[0] !== v[1] ? "两次密码不一样" : "";
@@ -834,8 +843,10 @@ async function lockNote(n) {
   const plain = n.t, ct = await lockText(plain, v[0], v[2].trim() || "加密记录");
   n.t = ct; n.u = n.m = Date.now();
   const r = await unlockText(ct, v[0]);
-  opened.set(n.id, {pw: v[0], plain, salt: r.salt, hint: lockHint(ct), ct});
-  dirty = true; lastListSig = ""; refresh(); next(150); toast("已加密");
+  opened.delete(n.id); void r;
+  dirty = true; lastListSig = ""; saveLocal();
+  if (current === n.id) select(n.id); else refresh();
+  next(150); toast("已加密并锁上。再打开要输密码");
 }
 async function unlockForever(n) {
   const t = plainOf(n);
@@ -844,9 +855,47 @@ async function unlockForever(n) {
   n.t = t; n.u = n.m = Date.now(); opened.delete(n.id);
   dirty = true; lastListSig = ""; if (current === n.id) select(n.id); else refresh(); next(150); toast("已移除加密");
 }
-$("lockBtn").onclick = () => lockNote(find(current));
+$("lockBtn").onclick = () => { flushEdit(); lockNote(find(current)); };
 $("lockGo").onclick = tryUnlock;
-$("lockPw").onkeydown = e => { if (e.key === "Enter") tryUnlock(); };
+$("lockPw").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); tryUnlock(); } };
+
+// ================= 离线 / 同步 模式 =================
+function modeBtn() { $("modeSw").textContent = offline ? "✈" : "☁"; $("modeSw").title = offline ? "离线模式：点一下切回同步" : "同步模式：点一下切到离线"; }
+async function toggleMode() {
+  flushEdit();
+  if (!offline) {
+    const remembered = !!localStorage.getItem("qn_cfg");
+    if (!confirm("切到离线模式？\n\n之后不再自动同步，所有改动只存在这台电脑，切回同步时一次性上传。" + (remembered ? "" : "\n\n⚠ 登录时没勾「记住」，关掉网页后离线改动会丢。建议先退出、勾上「记住」再登录。"))) return;
+    offline = true; localStorage.setItem("qn_offline", "1"); clearTimeout(timer); modeBtn(); offStatus(); toast("已切到离线模式"); return;
+  }
+  status("正在对比云端…", "busy");
+  let msg;
+  try {
+    const rem = await pull(false);
+    const remote = rem.text && rem.text.trim() ? await openBox(JSON.parse(rem.text)) : {notes: [], dels: {}};
+    const base = baseGet() || {}, rm = {}; for (const r of remote.notes) rm[r.id] = r;
+    let up = 0, down = 0, clash = 0;
+    for (const n of data.notes) { if (n.lo) continue; const r = rm[n.id], b = base[n.id], lc = b == null || mod(n) !== b; if (lc) up++; if (lc && r && b != null && mod(r) !== b && r.t !== n.t) clash++; }
+    for (const r of remote.notes) { const b = base[r.id]; if (b == null || mod(r) !== b) { const n = find(r.id); if (!n || n.t !== r.t) down++; } }
+    msg = "切回同步模式：\n\n· 上传本机改动 " + up + " 篇\n· 收到另一端改动 " + down + " 篇" + (clash ? "\n· 两边都改过 " + clash + " 篇（另一端的版本会存为「冲突副本」，不会丢）" : "") + "\n\n确定合并并上传？";
+  } catch (e) { msg = "暂时连不上云端（" + e.message + "）。\n仍然切回同步模式？联网后会自动合并上传。"; }
+  if (!confirm(msg)) { offStatus(); return; }
+  offline = false; localStorage.removeItem("qn_offline"); modeBtn(); dirty = true; etag = null; sync(true);
+}
+$("modeSw").onclick = toggleMode;
+modeBtn();
+// 单篇「仅本机」：永不上传；设为仅本机时会从其他设备上移除
+function toggleLocal(n) {
+  if (!n) return; flushEdit();
+  const now = Date.now();
+  if (!n.lo) {
+    if (!confirm("把「" + listTitle(n).slice(0, 20) + "」设为仅本机？\n它只留在这台电脑（浏览器）里，其他设备上会删除它。清浏览器数据会丢，请先导出备份。")) return;
+    n.lo = true; data.dels[n.id] = now; n.m = n.u = now + 1;
+    if (!localStorage.getItem("qn_cfg")) toast("提示：登录时没勾「记住」，关掉网页后仅本机的篇会丢");
+  } else { delete n.lo; n.m = n.u = now + 1; }
+  dirty = true; lastListSig = ""; refresh(); saveLocal(); next(150); toast(n.lo ? "已设为仅本机" : "已恢复同步");
+}
+function relock(id) { if (opened.has(id)) { opened.delete(id); if (current === id) { select(id); } else { lastListSig = ""; refresh(); } } }
 
 // ================= 历史版本：GitHub 保存了每次同步，逐个解密查看 =================
 let hMode = null, hPage = 1, hCache = {};
@@ -970,6 +1019,8 @@ function ctxList(n, e) {
     [n.p ? "取消置顶" : "置顶", () => togglePin(n)],
     "-",
     [lk ? "移除加密" : "加密这篇…", () => lockNote(n)],
+    ...(lk && opened.has(n.id) ? [["立即锁上", () => relock(n.id)]] : []),
+    [n.lo ? "恢复同步（取消仅本机）" : "仅本机，不同步…", () => toggleLocal(n)],
     ["历史版本…", () => { select(n.id); openHist(n.id); }],
     "-",
     ["导出 Markdown", open ? () => exportNote(n, "md") : null],
@@ -1080,6 +1131,8 @@ window.addEventListener("resize", grow);
   if (last && find(last) && window.innerWidth > 760) { reading = true; select(last); }
   sync();
 })();
+// PWA：可安装到桌面，断网也能打开
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
 </html>
