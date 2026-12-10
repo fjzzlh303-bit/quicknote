@@ -461,6 +461,108 @@ function cleanConflicts() {
   }
   return k;
 }
+// ================= v3：每篇单独一个加密文件 n/<id>.enc =================
+// 同时改不同的篇互不影响；每次只上传改动的那几篇。旧的 notes.enc 第一次同步时自动拆开，之后只留一个「已迁移」标记。
+const DIR = "n";
+let rem = {sha: {}, obj: {}}, dirTag = null, legacyDone = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const stampOf = o => o.del || mod(o);
+function ghReq(method, path, accept, body, tag) {
+  return fetch("https://api.github.com/repos/" + cfg.repo + path, {
+    method, cache: "no-store",
+    headers: Object.assign({Authorization: "Bearer " + cfg.token, Accept: accept, "X-GitHub-Api-Version": "2022-11-28"},
+      body ? {"Content-Type": "application/json"} : {}, tag ? {"If-None-Match": tag} : {}),
+    body: body ? JSON.stringify(body) : undefined
+  });
+}
+async function decodeNote(text) {
+  const box = JSON.parse(text);
+  if (!salt) salt = unb64(box.salt);
+  return await openBox(box);
+}
+async function readRemoteDir() {
+  const r = await ghReq("GET", "/contents/" + DIR, "application/vnd.github+json", null, dirTag);
+  if (r.status === 304) return "same";
+  if (r.status === 404) { dirTag = null; rem = {sha: {}, obj: {}}; return "missing"; }
+  if (!r.ok) throw await ghErr(r);
+  const list = await r.json();
+  if (!Array.isArray(list)) throw new Error("仓库里的 n 不是文件夹");
+  const files = list.filter(f => f.type === "file" && /^-?\d+\.enc$/.test(f.name)), seen = {};
+  for (const f of files) seen[f.name] = 1;
+  for (const k in rem.sha) if (!seen[k]) { delete rem.sha[k]; delete rem.obj[k]; }
+  const need = files.filter(f => rem.sha[f.name] !== f.sha);
+  for (let i = 0; i < need.length; i += 6) await Promise.all(need.slice(i, i + 6).map(async f => {
+    const b = await ghReq("GET", "/git/blobs/" + f.sha, "application/vnd.github.raw+json");
+    if (!b.ok) throw await ghErr(b);
+    rem.obj[f.name] = await decodeNote(await b.text()); rem.sha[f.name] = f.sha;
+  }));
+  dirTag = r.headers.get("ETag");
+  return "ok";
+}
+function remoteData() {
+  const out = {notes: [], dels: {}};
+  for (const k in rem.obj) { const o = rem.obj[k]; if (o.del) out.dels[o.id] = o.del; else out.notes.push(Object.assign({}, o)); }
+  return out;
+}
+async function putNote(id, obj) {
+  const name = id + ".enc", path = "/contents/" + DIR + "/" + name;
+  for (let i = 0; i < 4; i++) {
+    const r = await ghReq("PUT", path, "application/vnd.github+json", {message: "sync from web", content: b64(te.encode(await seal(obj, salt))), ...(rem.sha[name] ? {sha: rem.sha[name]} : {})});
+    if (r.ok) { const j = await r.json(); rem.sha[name] = j.content.sha; rem.obj[name] = JSON.parse(JSON.stringify(obj)); dirTag = null; return obj; }
+    if (r.status === 409 || r.status === 422) {
+      // 别的设备刚改过这一篇：读回来比一比，新的赢
+      const g = await ghReq("GET", path, "application/vnd.github+json");
+      if (g.status === 404) { delete rem.sha[name]; delete rem.obj[name]; continue; }
+      if (!g.ok) throw await ghErr(g);
+      const j = await g.json(), o = await decodeNote(td.decode(unb64(j.content || "")));
+      rem.sha[name] = j.sha; rem.obj[name] = o; dirTag = null;
+      if (stampOf(o) >= stampOf(obj)) return Object.assign({}, o);
+      await sleep(200 * (i + 1)); continue;
+    }
+    throw await ghErr(r);
+  }
+  throw new Error("多台设备同时在改，稍后再同步");
+}
+async function syncV3(wasDirty) {
+  const st = await readRemoteDir();
+  if (!wasDirty && legacyDone && st !== "ok") return;
+  // 旧格式：notes.enc 整包。每次打开只看一次
+  let legacy = null, legacySha = null;
+  if (!legacyDone) {
+    const L = await pull(false);
+    if (L.text && L.text.trim()) {
+      const box = JSON.parse(L.text);
+      if (box.app && box.app !== "quicknote") throw new Error("仓库里的 notes.enc 不是速记的文件");
+      if (box.ct) { if (!salt) salt = unb64(box.salt); legacy = await openBox(box); legacySha = L.sha; }
+    }
+  }
+  if (!salt) salt = crypto.getRandomValues(new Uint8Array(16));
+  const remote = merge(remoteData(), legacy || {notes: [], dels: {}});
+  if (!localStorage.getItem("qn_cfclean3")) { data = merge(data, remote); let k = 0; for (const n of data.notes) if (!n.tr && (n.cf || n.id < 0 || /（冲突副本 /.test((n.t || "").split("\n")[0]))) { n.tr = n.m = Date.now(); k++; } localStorage.setItem("qn_cfclean3", "1"); localStorage.setItem("qn_cfclean2", "1"); if (k) toast("冲突副本功能已去掉，" + k + " 篇副本已移进回收站"); }
+  purgeTrash();
+  data = merge(data, remote);
+  // 本机比云端新的篇逐篇上传；同一篇两边都改了，以最后修改的为准
+  const rs = {};
+  for (const k in rem.obj) rs[rem.obj[k].id] = stampOf(rem.obj[k]);
+  const jobs = [];
+  for (const n of data.notes) if (!n.lo && !(rs[n.id] >= mod(n))) jobs.push([n.id, n]);
+  for (const id in data.dels) if (rs[id] != null && rs[id] < data.dels[id]) jobs.push([+id, {id: +id, del: data.dels[id]}]);
+  let done = 0;
+  for (const [id, obj] of jobs) {
+    const got = await putNote(id, obj);
+    if (got !== obj) data = merge(data, got.del ? {notes: [], dels: {[id]: got.del}} : {notes: [got], dels: {}});
+    if (jobs.length > 15) { status((legacy ? "改成每篇单独存放 " : "上传中 ") + (++done) + "/" + jobs.length, "busy"); await sleep(700); }
+  }
+  if (legacy && legacySha) {
+    // 拆完了：notes.enc 换成标记，旧版速记会提示升级，不会再写回旧文件
+    const mark = JSON.stringify({app: "quicknote", v: 3, dir: DIR, hint: "速记已改为每篇单独存放在 n/ 文件夹，请升级速记到 v3"});
+    try { await gh("PUT", "application/vnd.github+json", {message: "moved to n/", content: b64(te.encode(mark)), sha: legacySha}); } catch (e) {}
+    etag = null;
+  }
+  legacyDone = true;
+  baseSet({notes: data.notes.filter(n => !n.lo)});
+  if (localStorage.getItem("qn_cfg")) try { localStorage.setItem("qn_box", await seal(remoteData(), salt)); } catch (e) {}
+}
 let lastPush = 0, saveT = null;
 // 未同步的改动加密存在本机（仅在「记住」时），断网关页也不丢
 function saveLocal() {
@@ -479,33 +581,8 @@ async function sync(force) {
   syncing = true; again = false;
   const wasDirty = dirty; dirty = false;
   if (wasDirty) { status("同步中…", "busy"); lastPush = Date.now(); }
-  let copies = 0;
   try {
-    for (let i = 0; i < 4; i++) {
-      const rem = await pull(!wasDirty && i === 0);
-      if (rem.same) break;
-      let remote = {notes: [], dels: {}};
-      if (rem.text && rem.text.trim()) {
-        const box = JSON.parse(rem.text);
-        if (box.app && box.app !== "quicknote") throw new Error("仓库里的 notes.enc 不是速记的文件");
-        salt = unb64(box.salt);
-        remote = await openBox(box);
-        if (localStorage.getItem("qn_cfg")) try { localStorage.setItem("qn_box", rem.text); } catch (e) {}
-      } else if (!salt) salt = crypto.getRandomValues(new Uint8Array(16));
-      if (!localStorage.getItem("qn_cfclean3")) { data = merge(data, remote); let k = 0; for (const n of data.notes) if (!n.tr && (n.cf || n.id < 0 || /（冲突副本 /.test((n.t || "").split("\n")[0]))) { n.tr = n.m = Date.now(); k++; } localStorage.setItem("qn_cfclean3", "1"); localStorage.setItem("qn_cfclean2", "1"); if (k) { dirty = true; toast("冲突副本功能已去掉，" + k + " 篇副本已移进回收站"); } }
-      if (!localStorage.getItem("qn_cfclean2")) { data = merge(data, remote); const k = cleanConflicts(); localStorage.setItem("qn_cfclean2", "1"); if (k) { dirty = true; toast("已清理 " + k + " 篇多余的冲突副本（可在历史版本找回）"); } }
-      purgeTrash();
-      // 冲突副本功能已去掉：同一篇两边都改了，以最后修改的为准；被覆盖的版本可在「历史版本」找回
-      const up = {notes: data.notes.filter(n => !n.lo), dels: data.dels};
-      const merged = merge(up, remote);
-      data = merge(data, merged);
-      if (rem.text && !differs(merged, remote)) { baseSet(merged); break; }
-      const r = await gh("PUT", "application/vnd.github+json", {message: "sync from web", content: b64(te.encode(await seal(merged, salt))), ...(rem.sha ? {sha: rem.sha} : {})});
-      if (r.status === 409 || r.status === 422) { etag = null; await new Promise(s => setTimeout(s, 300 * (i + 1))); continue; }
-      if (!r.ok) throw await ghErr(r);
-      etag = null; baseSet(merged);
-      break;
-    }
+    await syncV3(wasDirty);
     errStreak = 0;
     status(dirty ? "有改动，待同步" : "已同步 " + nowT(), dirty ? "busy" : "");
     if (data.notes.some(n => n.lo)) saveLocal(); else if (!dirty) localStorage.removeItem("qn_local");
@@ -776,7 +853,7 @@ async function connect() {
   if (!c || !/^[\w.-]+\/[\w.-]+$/.test(c.repo) || !c.token) return $("setupMsg").textContent = "配置码不对，或仓库、令牌没填";
   const p = $("pass").value;
   if (!p) return $("setupMsg").textContent = "请输入同步口令";
-  cfg = c; pass = p; etag = null;
+  cfg = c; pass = p; etag = null; dirTag = null; rem = {sha: {}, obj: {}}; legacyDone = false;
   if ($("remTok").checked) localStorage.setItem("qn_cfg", JSON.stringify(cfg));
   else { localStorage.removeItem("qn_cfg"); localStorage.removeItem("qn_box"); sessionStorage.setItem("qn_cfg", JSON.stringify(cfg)); }
   if ($("remPass").checked) localStorage.setItem("qn_pass", pass); else { localStorage.removeItem("qn_pass"); sessionStorage.setItem("qn_pass", pass); }
@@ -1077,11 +1154,17 @@ async function ghApi(path) {
   const r = await fetch("https://api.github.com/repos/" + cfg.repo + path, {cache: "no-store", headers: {Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}});
   if (!r.ok) throw await ghErr(r); return r;
 }
-async function versionAt(sha) {
-  if (hCache[sha]) return hCache[sha];
-  const r = await fetch("https://api.github.com/repos/" + cfg.repo + "/contents/" + FILE + "?ref=" + sha, {cache: "no-store", headers: {Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28"}});
+async function versionAt(sha, path) {
+  path = path || FILE;
+  const ck = sha + "|" + path;
+  if (hCache[ck]) return hCache[ck];
+  const r = await fetch("https://api.github.com/repos/" + cfg.repo + "/contents/" + path + "?ref=" + sha, {cache: "no-store", headers: {Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28"}});
   if (!r.ok) throw await ghErr(r);
-  return hCache[sha] = await openBox(JSON.parse(await r.text()));
+  const box = JSON.parse(await r.text());
+  if (!box.ct) throw new Error("这个时间点是存储迁移的标记，没有内容");
+  const o = await openBox(box);
+  // 分篇文件：只有这一篇
+  return hCache[ck] = path === FILE ? o : {notes: o.del ? [] : [o], dels: {}};
 }
 function openHist(noteId) {
   flushEdit();
@@ -1096,23 +1179,30 @@ async function loadCommits() {
   const more = $("hMore"); if (more) more.remove();
   const L = $("hList"); L.insertAdjacentHTML("beforeend", '<p class="hint" id="hLoad" style="padding:8px">读取中…</p>');
   try {
-    const list = await (await ghApi("/commits?path=" + FILE + "&per_page=50&page=" + hPage)).json();
+    let list = (await (await ghApi("/commits?path=" + FILE + "&per_page=50&page=" + hPage)).json()).filter(c => !/^moved to/.test(c.commit.message));
+    list.forEach(c => c.path = FILE);
+    if (typeof hMode === "number") {
+      const p = DIR + "/" + hMode + ".enc";
+      const own = await (await ghApi("/commits?path=" + p + "&per_page=50&page=" + hPage)).json();
+      own.forEach(c => c.path = p);
+      list = own.concat(list).sort((a, b) => b.commit.committer.date.localeCompare(a.commit.committer.date));
+    }
     $("hLoad").remove();
     for (const c of list) {
       const d = new Date(c.commit.committer.date), who = /phone/.test(c.commit.message) ? "📱 手机" : /web/.test(c.commit.message) ? "💻 电脑" : "其他";
       const el = document.createElement("div"); el.className = "hv";
       el.innerHTML = full(d.getTime()) + ":" + pad(d.getSeconds()) + "<small>" + who + "</small>";
-      el.onclick = () => { L.querySelectorAll(".hv").forEach(x => x.classList.remove("on")); el.classList.add("on"); showVersion(c.sha, d); };
+      el.onclick = () => { L.querySelectorAll(".hv").forEach(x => x.classList.remove("on")); el.classList.add("on"); showVersion(c.sha, d, c.path); };
       L.append(el);
     }
-    if (list.length === 50) { const b = document.createElement("button"); b.id = "hMore"; b.className = "hbtn"; b.style.margin = "8px"; b.textContent = "更早的版本"; b.onclick = () => { hPage++; loadCommits(); }; L.append(b); }
+    if (list.length >= 50) { const b = document.createElement("button"); b.id = "hMore"; b.className = "hbtn"; b.style.margin = "8px"; b.textContent = "更早的版本"; b.onclick = () => { hPage++; loadCommits(); }; L.append(b); }
     if (!list.length && hPage === 1) L.innerHTML = '<p class="hint" style="padding:8px">还没有历史版本</p>';
   } catch (e) { $("hLoad").textContent = e.message; }
 }
-async function showVersion(sha, d) {
+async function showVersion(sha, d, path) {
   const V = $("hView"); V.innerHTML = '<p class="hint">解密中…</p>';
   try {
-    const old = await versionAt(sha);
+    const old = await versionAt(sha, path);
     V.innerHTML = "";
     if (hMode != null) {
       const o = old.notes.find(x => x.id === hMode), n = find(hMode);
