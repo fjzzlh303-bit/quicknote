@@ -151,10 +151,11 @@ function merge(a, b) {
 }
 
 // ---------- GitHub ----------
-function gh(method, accept, body) {
-  return fetch("https://api.github.com/repos/" + cfg.repo + "/contents/" + FILE + (method === "GET" ? "?t=" + Date.now() : ""), {
+let etag = null;
+function gh(method, accept, body, cond) {
+  return fetch("https://api.github.com/repos/" + cfg.repo + "/contents/" + FILE, {
     method, cache: "no-store",
-    headers: Object.assign({Authorization: "Bearer " + cfg.token, Accept: accept, "X-GitHub-Api-Version": "2022-11-28"}, body ? {"Content-Type": "application/json"} : {}),
+    headers: Object.assign({Authorization: "Bearer " + cfg.token, Accept: accept, "X-GitHub-Api-Version": "2022-11-28"}, body ? {"Content-Type": "application/json"} : {}, cond && etag ? {"If-None-Match": etag} : {}),
     body: body ? JSON.stringify(body) : undefined
   });
 }
@@ -165,10 +166,12 @@ async function err(r) {
   if (r.status === 404) return new Error("找不到仓库，检查仓库名和令牌权限");
   return new Error("GitHub 返回 " + r.status + " " + m);
 }
-async function pull() {
-  const r = await gh("GET", "application/vnd.github+json");
-  if (r.status === 404) return {sha: null, text: null};
+async function pull(cond) {
+  const r = await gh("GET", "application/vnd.github+json", null, cond);
+  if (r.status === 304) return {same: true};
+  if (r.status === 404) { etag = null; return {sha: null, text: null}; }
   if (!r.ok) throw await err(r);
+  etag = r.headers.get("ETag");
   const o = await r.json();
   let text;
   if (!o.content && o.size > 0) { const r2 = await gh("GET", "application/vnd.github.raw+json"); if (!r2.ok) throw await err(r2); text = await r2.text(); }
@@ -181,10 +184,11 @@ async function sync(quiet) {
   if (syncing) { again = true; return; }
   syncing = true; again = false;
   const wasDirty = dirty; dirty = false;
-  status("🔒 同步中…");
+  if (wasDirty) status("🔒 同步中…");
   try {
     for (let i = 0; i < 4; i++) {
-      const rem = await pull();
+      const rem = await pull(!wasDirty && i === 0);
+      if (rem.same) break;
       let remote = {notes: [], dels: {}};
       if (rem.text && rem.text.trim()) {
         const box = JSON.parse(rem.text);
@@ -201,9 +205,10 @@ async function sync(quiet) {
       if (r.status === 409 || r.status === 422) { await new Promise(s => setTimeout(s, 600 * (i + 1))); continue; }
       if (!r.ok) throw await err(r);
       sha = (await r.json()).content.sha;
+      etag = null;
       break;
     }
-    status("🔒 已加密同步 " + fmt(Date.now()));
+    status("🔒 已同步 " + new Date().toTimeString().slice(0, 8));
     refresh();
   } catch (e) {
     if (wasDirty) dirty = true;
@@ -221,7 +226,7 @@ function differs(a, b) {
   return Object.keys(a.dels || {}).length !== Object.keys(b.dels || {}).length;
 }
 function schedule(ms) { clearTimeout(timer); timer = setTimeout(() => sync(), ms); }
-function changed() { dirty = true; refresh(); schedule(1500); }
+function changed() { dirty = true; refresh(); schedule(500); }
 function status(t, bad) { const s = $("status"); s.textContent = t; s.className = "hint" + (bad ? " warn" : ""); }
 
 // ---------- 界面 ----------
@@ -242,7 +247,12 @@ function refresh() {
     L.append(c);
   }
   if (!shown) { const e = document.createElement("div"); e.className = "hint"; e.style.textAlign = "center"; e.style.marginTop = "30px"; e.textContent = data.notes.length ? "没找到匹配的记录" : "还没有记录"; L.append(e); }
-  if (current && !editing) { const n = find(current); if (!n) closeNote(); else renderReader(n); }
+  if (current) {
+    const n = find(current);
+    if (!n) closeNote();
+    else if (!editing) renderReader(n);
+    else if (!dirty && $("editor").value !== n.t && document.activeElement !== $("editor")) $("editor").value = n.t;
+  }
 }
 const find = id => data.notes.find(n => n.id === id);
 function newId() { let id = Date.now(); for (const n of data.notes) if (n.id >= id) id = n.id + 1; return id; }
@@ -342,7 +352,7 @@ $("search").oninput = refresh;
 $("syncBtn").onclick = () => sync();
 $("back").onclick = () => editing ? (commitEdit(), openNote(current, false)) : closeNote();
 $("body").ondblclick = () => openNote(current, true);
-$("editor").oninput = () => { clearTimeout(editTimer); editTimer = setTimeout(commitEdit, 800); };
+$("editor").oninput = () => { clearTimeout(editTimer); editTimer = setTimeout(() => { commitEdit(); schedule(300); }, 700); };
 $("copyAll").onclick = () => copyText(editing ? $("editor").value : find(current).t);
 for (const id of ["mm", "rm"]) $(id + "Btn").onclick = e => { e.stopPropagation(); $(id).classList.toggle("open"); };
 document.addEventListener("click", () => { $("mm").classList.remove("open"); $("rm").classList.remove("open"); });
@@ -365,7 +375,8 @@ $("lock").onclick = () => { pass = null; keyCache = {}; data = {notes: [], dels:
 $("logout").onclick = () => { if (!confirm("清除这台电脑上保存的令牌、口令和缓存？（GitHub 上的记录不受影响）")) return; localStorage.clear(); sessionStorage.clear(); location.reload(); };
 document.addEventListener("visibilitychange", () => { if (document.hidden) { if (editing) commitEdit(); if (dirty) sync(); } else if (pass) sync(); });
 window.addEventListener("beforeunload", e => { if (editing) commitEdit(); if (dirty) { sync(); e.preventDefault(); e.returnValue = ""; } });
-setInterval(() => { if (pass && !document.hidden && !editing) sync(); }, 60000);
+// 前台每 10 秒检查一次云端（没变化时 GitHub 返回 304，不耗额度）
+setInterval(() => { if (pass && !document.hidden && !(editing && dirty)) sync(); }, 10000);
 
 // ---------- 启动 ----------
 (async () => {
