@@ -131,6 +131,24 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
 #lockMsg{color:var(--danger);font-size:12.5px;min-height:18px;margin-top:10px}
 .item .lk{color:var(--acc);margin-right:4px}
 
+/* 历史版本 */
+#hist{position:fixed;inset:0;background:rgba(0,0,0,.28);display:none;align-items:center;justify-content:center;z-index:65}
+.hbox{width:min(1000px,94vw);height:min(680px,90vh);background:var(--card);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 44px rgba(0,0,0,.18)}
+.hhead{display:flex;align-items:center;padding:12px 14px 12px 20px;border-bottom:1px solid var(--line);gap:8px}
+.hhead h2{font-size:16px;margin:0;flex:1}
+.hbody{flex:1;display:flex;min-height:0}
+#hList{width:250px;border-right:1px solid var(--line);overflow-y:auto;padding:6px}
+#hList .hv{padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13px}
+#hList .hv:hover{background:var(--hover)}#hList .hv.on{background:var(--sel)}
+#hList .hv small{display:block;color:var(--sub);font-size:11.5px}
+#hView{flex:1;overflow-y:auto;padding:22px 30px}
+#hView .ht{white-space:pre-wrap;word-break:break-word;font-family:var(--font,var(--serif));font-size:16px;line-height:1.8}
+#hView .hn{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px;display:flex;gap:10px;align-items:center}
+#hView .hn div{flex:1;min-width:0}#hView .hn b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hView .hn small{color:var(--sub)}
+.hbtn{background:var(--btn);padding:6px 12px;border-radius:8px;font-size:13px;white-space:nowrap}
+.hint{color:var(--sub);font-size:13px}
+
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:13px;display:none;z-index:60}
 
 /* 窄屏：单栏 */
@@ -164,6 +182,11 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
 
 <!-- 通用弹窗 -->
 <div id="modal"><div class="sbox" id="mbox"></div></div>
+<!-- 历史版本 -->
+<div id="hist"><div class="hbox">
+  <div class="hhead"><h2 id="hTitle">历史版本</h2><button class="ico" id="hClose" title="关闭">✕</button></div>
+  <div class="hbody"><div id="hList"></div><div id="hView"><p class="hint">左边选一个时间点。</p></div></div>
+</div></div>
 <!-- 右键菜单 -->
 <div id="ctx"></div>
 
@@ -206,6 +229,7 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
         <div class="seg" id="fontSeg"><button data-v="serif">宋体</button><button data-v="sans">黑体</button></div>
         <div class="seg" id="widthSeg"><button data-v="620">窄</button><button data-v="700">中</button><button data-v="860">宽</button></div>
         <hr>
+        <button id="allHist">历史版本 / 找回删除的篇…</button>
         <button id="acctBtn">设置登录账户…</button>
         <button id="exportAll">导出全部为 TXT（加密的篇保持加密）</button>
         <button id="shortcuts">快捷键</button>
@@ -231,6 +255,7 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
         <button data-f="txt">导出纯文本<kbd>.txt</kbd></button>
         <button data-f="html">导出网页<kbd>.html</kbd></button>
         <hr>
+        <button id="histBtn">历史版本…</button>
         <button id="lockBtn">加密这篇…</button>
         <hr>
         <button id="delBtn" class="danger">删除这篇</button>
@@ -370,13 +395,38 @@ function status(t, kind) {
 }
 function nowT() { return new Date().toTimeString().slice(0, 8); }
 
-async function sync() {
+// 冲突副本：同一篇两边自上次同步后都改过 → 本机版本留在原处，对方版本另存「冲突副本」
+function baseGet() { try { return JSON.parse(localStorage.getItem("qn_base_" + cfg.repo) || "null"); } catch (e) { return null; } }
+function baseSet(m) { const b = {}; for (const n of m.notes) b[n.id] = mod(n); try { localStorage.setItem("qn_base_" + cfg.repo, JSON.stringify(b)); } catch (e) {} }
+function conflictTag(t) { const d = new Date(), st = pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); const i = t.indexOf("\n"); return i < 0 ? t + "（冲突副本 " + st + "）" : t.slice(0, i) + "（冲突副本 " + st + "）" + t.slice(i); }
+function conflicts(local, remote, base) {
+  if (!base) return 0;
+  const rm = {}; for (const r of remote.notes || []) rm[r.id] = r;
+  let nextId = Date.now(), c = 0; for (const n of [...local.notes, ...(remote.notes || [])]) nextId = Math.max(nextId, n.id + 1);
+  for (const l of [...local.notes]) {
+    const r = rm[l.id], b = base[l.id];
+    if (!r || b == null || mod(l) === b || mod(r) === b || l.t === r.t) continue;
+    local.notes.push(Object.assign({}, r, {id: nextId++, m: Date.now(), p: false, t: conflictTag(r.t)}));
+    l.m = Math.max(mod(l), mod(r)) + 1; c++;
+  }
+  return c;
+}
+let lastPush = 0, saveT = null;
+// 未同步的改动加密存在本机（仅在「记住」时），断网关页也不丢
+function saveLocal() {
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => { if (!salt || !pass || !localStorage.getItem("qn_cfg")) return; try { localStorage.setItem("qn_local", await seal(data, salt)); } catch (e) {} }, 500);
+}
+async function sync(force) {
   if (!cfg || !pass) return;
   if (syncing) { again = true; return; }
+  // 智能推送：停顿就推，连续输入时最多每 3 秒提交一次；切走或关闭页面时立刻推
+  if (dirty && force !== true && Date.now() - lastPush < 3000) { next(lastPush + 3000 - Date.now()); return; }
   clearTimeout(timer);
   syncing = true; again = false;
   const wasDirty = dirty; dirty = false;
-  if (wasDirty) status("同步中…", "busy");
+  if (wasDirty) { status("同步中…", "busy"); lastPush = Date.now(); }
+  let copies = 0;
   try {
     for (let i = 0; i < 4; i++) {
       const rem = await pull(!wasDirty && i === 0);
@@ -389,22 +439,25 @@ async function sync() {
         remote = await openBox(box);
         if (localStorage.getItem("qn_cfg")) try { localStorage.setItem("qn_box", rem.text); } catch (e) {}
       } else if (!salt) salt = crypto.getRandomValues(new Uint8Array(16));
+      copies += conflicts(data, remote, baseGet());
       const merged = merge(data, remote);
       data = merge(data, merged);
-      if (rem.text && !differs(merged, remote)) break;
+      if (rem.text && !differs(merged, remote)) { baseSet(merged); break; }
       const r = await gh("PUT", "application/vnd.github+json", {message: "sync from web", content: b64(te.encode(await seal(merged, salt))), ...(rem.sha ? {sha: rem.sha} : {})});
       if (r.status === 409 || r.status === 422) { etag = null; await new Promise(s => setTimeout(s, 300 * (i + 1))); continue; }
       if (!r.ok) throw await ghErr(r);
-      etag = null;
+      etag = null; baseSet(merged);
       break;
     }
     errStreak = 0;
-    status("已同步 " + nowT());
+    status(dirty ? "有改动，待同步" : "已同步 " + nowT(), dirty ? "busy" : "");
+    if (!dirty) localStorage.removeItem("qn_local");
+    if (copies) toast("两边同时改了同一篇，另一边的版本已存为「冲突副本」");
     refresh();
   } catch (e) {
     if (wasDirty) dirty = true;
     errStreak++;
-    status(e instanceof TypeError ? "连不上 GitHub，自动重试中" : e.message, "bad");
+    status((e instanceof TypeError ? "离线 · 联网后自动同步" : e.message) + (dirty ? "（改动已存在本机）" : ""), "bad");
     if (e.message === "同步口令不对") { pass = null; sessionStorage.removeItem("qn_pass"); localStorage.removeItem("qn_pass"); showSetup("同步口令不对：手机上可能改过口令，请输入新的"); syncing = false; return; }
   }
   syncing = false;
@@ -558,7 +611,7 @@ function flushEdit() {
     if (!t.trim()) return; // 清空不当作删除
     n.t = t; n.u = n.m = now;
   }
-  dirty = true; refresh();
+  dirty = true; refresh(); status("有改动，待同步", "busy"); saveLocal();
   if (!syncing) next(200); else again = true;
 }
 function grow() { const e = $("ed"); e.style.height = "auto"; e.style.height = e.scrollHeight + "px"; }
@@ -795,6 +848,97 @@ $("lockBtn").onclick = () => lockNote(find(current));
 $("lockGo").onclick = tryUnlock;
 $("lockPw").onkeydown = e => { if (e.key === "Enter") tryUnlock(); };
 
+// ================= 历史版本：GitHub 保存了每次同步，逐个解密查看 =================
+let hMode = null, hPage = 1, hCache = {};
+async function ghApi(path) {
+  const r = await fetch("https://api.github.com/repos/" + cfg.repo + path, {cache: "no-store", headers: {Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}});
+  if (!r.ok) throw await ghErr(r); return r;
+}
+async function versionAt(sha) {
+  if (hCache[sha]) return hCache[sha];
+  const r = await fetch("https://api.github.com/repos/" + cfg.repo + "/contents/" + FILE + "?ref=" + sha, {cache: "no-store", headers: {Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28"}});
+  if (!r.ok) throw await ghErr(r);
+  return hCache[sha] = await openBox(JSON.parse(await r.text()));
+}
+function openHist(noteId) {
+  flushEdit();
+  hMode = noteId; hPage = 1;
+  const n = noteId != null ? find(noteId) : null;
+  $("hTitle").textContent = n ? "历史版本 · " + listTitle(n) : "历史版本 / 找回删除的篇";
+  $("hList").innerHTML = ""; $("hView").innerHTML = '<p class="hint">左边选一个时间点。每次同步都会留下一个版本。</p>';
+  $("hist").style.display = "flex";
+  loadCommits();
+}
+async function loadCommits() {
+  const more = $("hMore"); if (more) more.remove();
+  const L = $("hList"); L.insertAdjacentHTML("beforeend", '<p class="hint" id="hLoad" style="padding:8px">读取中…</p>');
+  try {
+    const list = await (await ghApi("/commits?path=" + FILE + "&per_page=50&page=" + hPage)).json();
+    $("hLoad").remove();
+    for (const c of list) {
+      const d = new Date(c.commit.committer.date), who = /phone/.test(c.commit.message) ? "📱 手机" : /web/.test(c.commit.message) ? "💻 电脑" : "其他";
+      const el = document.createElement("div"); el.className = "hv";
+      el.innerHTML = full(d.getTime()) + ":" + pad(d.getSeconds()) + "<small>" + who + "</small>";
+      el.onclick = () => { L.querySelectorAll(".hv").forEach(x => x.classList.remove("on")); el.classList.add("on"); showVersion(c.sha, d); };
+      L.append(el);
+    }
+    if (list.length === 50) { const b = document.createElement("button"); b.id = "hMore"; b.className = "hbtn"; b.style.margin = "8px"; b.textContent = "更早的版本"; b.onclick = () => { hPage++; loadCommits(); }; L.append(b); }
+    if (!list.length && hPage === 1) L.innerHTML = '<p class="hint" style="padding:8px">还没有历史版本</p>';
+  } catch (e) { $("hLoad").textContent = e.message; }
+}
+async function showVersion(sha, d) {
+  const V = $("hView"); V.innerHTML = '<p class="hint">解密中…</p>';
+  try {
+    const old = await versionAt(sha);
+    V.innerHTML = "";
+    if (hMode != null) {
+      const o = old.notes.find(x => x.id === hMode), n = find(hMode);
+      if (!o) { V.innerHTML = '<p class="hint">这个时间点还没有这篇（或已被删除）。</p>'; return; }
+      let text = o.t, note = "";
+      if (isLocked(o.t)) { const op = opened.get(hMode); if (op) { try { text = (await unlockText(o.t, op.pw)).plain; note = "（用当前密码解开）"; } catch (e) { text = null; } } else text = null; }
+      const same = n && o.t === n.t;
+      V.innerHTML = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><span class="hint" style="flex:1">' + full(d.getTime()) + " 时的样子" + note + (same ? " · 和现在一样" : "") + "</span>" +
+        (same ? "" : '<button class="hbtn" id="hRestore">恢复成这个版本</button>') + '<button class="hbtn" id="hCopy">另存为新篇</button></div>' +
+        '<div class="ht"></div>';
+      V.querySelector(".ht").textContent = text == null ? "🔒 这个版本是加密的。先在正文里解锁这篇，再来看历史。恢复后仍用当时的密码。" : text;
+      const btn = $("hRestore"); if (btn) btn.onclick = () => restore(o, false);
+      $("hCopy").onclick = () => restore(o, true);
+    } else {
+      const now = new Set(data.notes.map(x => x.id));
+      const gone = old.notes.filter(x => !now.has(x.id)), kept = old.notes.filter(x => now.has(x.id));
+      V.innerHTML = '<p class="hint" style="margin:0 0 12px">' + full(d.getTime()) + " 时共 " + old.notes.length + " 篇" + (gone.length ? "，其中 " + gone.length + " 篇现在已经删除" : "，没有被删除的篇") + "。</p>";
+      for (const o of [...gone, ...kept]) {
+        const isGone = !now.has(o.id), el = document.createElement("div"); el.className = "hn";
+        el.innerHTML = "<div><b></b><small>" + (isGone ? "已删除 · " : "") + "当时修改于 " + full(o.u) + "</small></div>";
+        el.querySelector("b").textContent = isLocked(o.t) ? "🔒 " + lockHint(o.t) : titleOf(o.t);
+        const b = document.createElement("button"); b.className = "hbtn";
+        b.textContent = isGone ? "找回" : "查看"; b.onclick = () => isGone ? restore(o, false) : (closeHist(), select(o.id), openHist(o.id));
+        el.append(b); V.append(el);
+      }
+    }
+  } catch (e) { V.innerHTML = '<p class="hint">' + esc(e.message) + "</p>"; }
+}
+function restore(o, asNew) {
+  const now = Date.now();
+  if (asNew) {
+    let id = now; for (const n of data.notes) if (n.id >= id) id = n.id + 1;
+    data.notes.push({id, c: now, u: now, m: now, p: false, t: o.t});
+    toast("已另存为新篇"); closeHist(); select(id);
+  } else {
+    let n = find(o.id);
+    if (!n) { n = Object.assign({}, o, {u: now, m: now}); data.notes.push(n); delete data.dels[o.id]; }
+    else { n.t = o.t; n.u = n.m = now; }
+    opened.delete(o.id);
+    toast("已恢复"); closeHist(); select(o.id);
+  }
+  dirty = true; lastListSig = ""; refresh(); saveLocal(); next(150);
+}
+function closeHist() { $("hist").style.display = "none"; }
+$("hClose").onclick = closeHist;
+$("hist").onclick = e => { if (e.target === $("hist")) closeHist(); };
+$("histBtn").onclick = () => { if (find(current)) openHist(current); };
+$("allHist").onclick = () => openHist(null);
+
 // ================= 右键菜单 =================
 function ctxShow(e, items) {
   const C = $("ctx"); C.innerHTML = "";
@@ -826,6 +970,7 @@ function ctxList(n, e) {
     [n.p ? "取消置顶" : "置顶", () => togglePin(n)],
     "-",
     [lk ? "移除加密" : "加密这篇…", () => lockNote(n)],
+    ["历史版本…", () => { select(n.id); openHist(n.id); }],
     "-",
     ["导出 Markdown", open ? () => exportNote(n, "md") : null],
     ["导出纯文本", open ? () => exportNote(n, "txt") : null],
@@ -850,6 +995,7 @@ $("ed").addEventListener("contextmenu", e => {
     "-",
     ["复制全文", n ? () => copyNote(n) : null],
     ["阅读模式", n ? () => { flushEdit(); setReading(true); } : null, "Ctrl+E"],
+    ["历史版本…", n ? () => openHist(n.id) : null],
     [n && isLocked(n.t) ? "移除加密" : "加密这篇…", n ? () => lockNote(n) : null],
     ["导出 Markdown", n ? () => exportNote(n, "md") : null],
     "-",
@@ -873,7 +1019,7 @@ $("view").addEventListener("contextmenu", e => {
 $("list").addEventListener("contextmenu", e => {
   if (e.target.closest(".item")) return;
   e.preventDefault();
-  ctxShow(e, [["新建", newNote, "Ctrl+N"], ["立即同步", () => { etag = null; sync(); }, "Ctrl+S"], ["导出全部", () => $("exportAll").click()]]);
+  ctxShow(e, [["新建", newNote, "Ctrl+N"], ["立即同步", () => { etag = null; sync(); }, "Ctrl+S"], ["导出全部", () => $("exportAll").click()], "-", ["找回删除的篇…", () => openHist(null)]]);
 });
 function copySilently(t) { navigator.clipboard.writeText(t).catch(() => document.execCommand("copy")); }
 $("exportAll").onclick = () => {
@@ -889,7 +1035,7 @@ for (const s of ["themeSeg", "fontSeg", "widthSeg"]) $(s).querySelectorAll("butt
 $("lock").onclick = async () => {
   flushEdit(); if (dirty) await sync();
   pass = null; keyCache = {}; opened.clear(); data = {notes: [], dels: {}}; clearTimeout(timer);
-  sessionStorage.clear(); localStorage.removeItem("qn_pass"); localStorage.removeItem("qn_box");
+  sessionStorage.clear(); localStorage.removeItem("qn_pass"); localStorage.removeItem("qn_box"); if (!dirty) localStorage.removeItem("qn_local");
   if (localStorage.getItem("qn_acct")) localStorage.removeItem("qn_cfg");
   select(null); status("已锁定"); showLogin("已锁定");
 };
@@ -899,7 +1045,7 @@ document.addEventListener("click", e => { if (!e.target.closest(".pop")) documen
 $("scroll").addEventListener("scroll", () => $("bar").classList.toggle("scrolled", $("scroll").scrollTop > 4));
 document.addEventListener("keydown", e => {
   const c = e.ctrlKey || e.metaKey;
-  if (e.key === "Escape") { document.querySelectorAll(".menu").forEach(x => x.classList.remove("open")); ctxHide(); }
+  if (e.key === "Escape") { document.querySelectorAll(".menu").forEach(x => x.classList.remove("open")); ctxHide(); closeHist(); }
   if (!c || !pass || $("modal").style.display === "flex") return;
   const k = e.key.toLowerCase();
   if (k === "n") { e.preventDefault(); newNote(); }
@@ -913,8 +1059,8 @@ document.addEventListener("keydown", e => {
     if (items[j]) { e.preventDefault(); select(items[j].id); }
   }
 });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { flushEdit(); if (dirty) sync(); else next(); } else if (pass) { sync(); } });
-window.addEventListener("beforeunload", e => { flushEdit(); if (dirty) { sync(); e.preventDefault(); e.returnValue = ""; } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { flushEdit(); if (dirty) sync(true); else next(); } else if (pass) { sync(); } });
+window.addEventListener("beforeunload", e => { flushEdit(); if (dirty) { sync(true); e.preventDefault(); e.returnValue = ""; } });
 window.addEventListener("resize", grow);
 
 // ================= 启动 =================
@@ -927,6 +1073,8 @@ window.addEventListener("resize", grow);
   if (!cfg || !pass) return cfg && !localStorage.getItem("qn_acct") ? showSetup() : showLogin();
   const cached = localStorage.getItem("qn_box");
   if (cached) { try { const box = JSON.parse(cached); salt = unb64(box.salt); data = await openBox(box); } catch (e) {} }
+  const pend = localStorage.getItem("qn_local");
+  if (pend) { try { data = merge(data, await openBox(JSON.parse(pend))); dirty = true; } catch (e) {} }
   refresh();
   const last = +localStorage.getItem("qn_last");
   if (last && find(last) && window.innerWidth > 760) { reading = true; select(last); }
