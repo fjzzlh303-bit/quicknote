@@ -236,6 +236,8 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
         <button id="exportAll">导出全部为 TXT（加密的篇保持加密）</button>
         <button id="shortcuts">快捷键</button>
         <hr>
+        <button id="trashBtn">回收站…</button>
+        <button id="idleBtn">闲置自动锁定：15 分钟</button>
         <button id="lock">锁定（回到登录页）</button>
         <button id="logout" class="danger">退出并清除本机信息</button>
       </div></div>
@@ -407,7 +409,7 @@ function conflicts(local, remote, base) {
   const rm = {}; for (const r of remote.notes || []) rm[r.id] = r;
   let c = 0;
   for (const l of [...local.notes]) {
-    if (l.id < 0 || l.cf || l.lo) continue;
+    if (l.id < 0 || l.cf || l.lo || l.tr) continue;
     const r = rm[l.id], b = base[l.id];
     if (!r || b == null || mod(l) === b || mod(r) === b || l.t === r.t) continue;
     const cid = -l.id, now = Date.now(), t = conflictTag(r.t);
@@ -472,6 +474,7 @@ async function sync(force) {
         if (localStorage.getItem("qn_cfg")) try { localStorage.setItem("qn_box", rem.text); } catch (e) {}
       } else if (!salt) salt = crypto.getRandomValues(new Uint8Array(16));
       if (!localStorage.getItem("qn_cfclean2")) { data = merge(data, remote); const k = cleanConflicts(); localStorage.setItem("qn_cfclean2", "1"); if (k) { dirty = true; toast("已清理 " + k + " 篇多余的冲突副本（可在历史版本找回）"); } }
+      purgeTrash();
       copies += conflicts(data, remote, baseGet());
       const up = {notes: data.notes.filter(n => !n.lo), dels: data.dels};
       const merged = merge(up, remote);
@@ -515,9 +518,10 @@ function hl(s, q) { if (!q) return esc(s); const i = s.toLowerCase().indexOf(q);
 
 function listTitle(n) { return isLocked(n.t) ? lockHint(n.t) : titleOf(n.t); }
 function refresh() {
-  $("count").textContent = data.notes.length ? data.notes.length + " 篇" : "";
+  const live = data.notes.filter(n => !n.tr);
+  $("count").textContent = live.length ? live.length + " 篇" : "";
   const q = $("search").value.trim().toLowerCase();
-  const arr = [...data.notes].sort((a, b) => b.u - a.u).filter(n => !q || (isLocked(n.t) ? (plainOf(n) || lockHint(n.t)) : n.t).toLowerCase().includes(q));
+  const arr = [...live].sort((a, b) => b.u - a.u).filter(n => !q || (isLocked(n.t) ? (plainOf(n) || lockHint(n.t)) : n.t).toLowerCase().includes(q));
   const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "") + (n.lo ? "l" : "")).join(",");
   if (sig !== lastListSig) {
     lastListSig = sig;
@@ -546,7 +550,7 @@ function refresh() {
 function syncCurrent() {
   if (current == null) return;
   const n = find(current);
-  if (!n) { if (current !== draftId) { toast("这篇已在别的设备上删除"); select(null); } return; }
+  if (!n || n.tr) { if (current !== draftId || (n && n.tr)) { toast("这篇已在别的设备上删除"); select(null); } return; }
   // 远端有更新且本机没有未提交的输入时，直接换成新内容（保持光标位置）
   if (isLocked(n.t)) {
     const o = opened.get(n.id);
@@ -720,10 +724,11 @@ async function connect() {
   enter();
   if (!localStorage.getItem("qn_acct")) setTimeout(() => setupAccount(true), 1500);
 }
-function enter() {
+async function enter() {
   $("setup").style.display = "none"; $("login").style.display = "none";
   status("解锁中…", "busy");
-  refresh(); sync();
+  for (const k of ["qn_box", "qn_local"]) { const c = localStorage.getItem(k); if (!c) continue; try { const box = JSON.parse(c); if (!salt) salt = unb64(box.salt); data = merge(data, await openBox(box)); if (k === "qn_local") dirty = true; } catch (e) {} }
+  idleReset(); refresh(); sync();
 }
 
 // ================= 登录账户：账户名 + 密码 → 取回加密的连接信息 =================
@@ -836,8 +841,9 @@ function copyNote(n) { if (!n) return; flushEdit(); const t = plainOf(n); if (t 
 function togglePin(n) { if (!n) return; flushEdit(); n.p = !n.p; n.m = Date.now(); dirty = true; refresh(); next(150); toast(n.p ? "已置顶" : "已取消置顶"); }
 function delNote(n) {
   if (!n) return;
-  if (!confirm("删除「" + listTitle(n).slice(0, 20) + "」？所有设备上都会删除。")) return;
-  data.dels[n.id] = Date.now(); data.notes = data.notes.filter(x => x.id !== n.id); opened.delete(n.id);
+  flushEdit();
+  n.tr = n.m = Date.now(); opened.delete(n.id); saveLocal();
+  toast("已放进回收站，30 天内可恢复");
   if (current === n.id) { pendingEdit = false; select(null); } else { lastListSig = ""; refresh(); }
   dirty = true; next(150);
 }
@@ -927,6 +933,52 @@ function toggleLocal(n) {
 }
 function relock(id) { if (opened.has(id)) { opened.delete(id); if (current === id) { select(id); } else { lastListSig = ""; refresh(); } } }
 
+// ================= 回收站 =================
+function purgeTrash() {
+  const cut = Date.now() - 30 * 864e5; let k = 0;
+  for (const n of [...data.notes]) if (n.tr && n.tr < cut) { data.dels[n.id] = Math.max(Date.now(), mod(n) + 1); data.notes = data.notes.filter(x => x !== n); k++; }
+  if (k) dirty = true;
+}
+function openTrash() {
+  flushEdit(); hMode = "trash";
+  $("hTitle").textContent = "回收站";
+  $("hList").style.display = "none";
+  const V = $("hView"); $("hist").style.display = "flex";
+  const draw = () => {
+    const tl = data.notes.filter(n => n.tr).sort((a, b) => b.tr - a.tr);
+    V.innerHTML = '<div style="display:flex;align-items:center;margin-bottom:12px"><p class="hint" style="margin:0;flex:1">' + (tl.length ? "共 " + tl.length + " 篇，放进回收站 30 天后彻底删除。" : "回收站是空的。") + "</p>" + (tl.length ? '<button class="hbtn" id="tEmpty">清空回收站</button>' : "") + "</div>";
+    for (const n of tl) {
+      const el = document.createElement("div"); el.className = "hn";
+      const left = Math.max(0, 30 - Math.floor((Date.now() - n.tr) / 864e5));
+      el.innerHTML = "<div><b></b><small>删除于 " + full(n.tr) + " · " + left + " 天后彻底删除</small></div>";
+      el.querySelector("b").textContent = listTitle(n);
+      const r = document.createElement("button"); r.className = "hbtn"; r.textContent = "恢复";
+      r.onclick = () => { delete n.tr; n.m = n.u = Date.now(); dirty = true; lastListSig = ""; refresh(); saveLocal(); next(150); toast("已恢复"); draw(); };
+      const d = document.createElement("button"); d.className = "hbtn"; d.textContent = "彻底删除";
+      d.onclick = () => { if (!confirm("彻底删除「" + listTitle(n).slice(0, 20) + "」？所有设备上都会删除。")) return; data.dels[n.id] = Math.max(Date.now(), mod(n) + 1); data.notes = data.notes.filter(x => x !== n); dirty = true; refresh(); next(150); draw(); };
+      el.append(r, d); V.append(el);
+    }
+    const e = $("tEmpty"); if (e) e.onclick = () => { if (!confirm("彻底删除回收站里的 " + tl.length + " 篇？所有设备上都会删除。")) return; for (const n of tl) data.dels[n.id] = Math.max(Date.now(), mod(n) + 1); data.notes = data.notes.filter(n => !n.tr); dirty = true; refresh(); next(150); draw(); };
+  };
+  draw();
+}
+$("trashBtn").onclick = openTrash;
+
+// ================= 闲置自动锁定 =================
+let idleT = null;
+const IDLE_OPTS = [5, 15, 30, 60, 0];
+function idleMin() { const v = localStorage.getItem("qn_idle"); return v == null ? 15 : +v; }
+function idleLabel() { $("idleBtn").textContent = "闲置自动锁定：" + (idleMin() ? idleMin() + " 分钟" : "关闭"); }
+function idleReset() {
+  clearTimeout(idleT);
+  if (!pass || !idleMin()) return;
+  idleT = setTimeout(() => { if (pass) { $("lock").onclick(); toast("闲置太久，已自动锁定"); } }, idleMin() * 60000);
+}
+$("idleBtn").onclick = e => { e.stopPropagation(); const i = IDLE_OPTS.indexOf(idleMin()); localStorage.setItem("qn_idle", IDLE_OPTS[(i + 1) % IDLE_OPTS.length]); idleLabel(); idleReset(); };
+idleLabel();
+let idleTick = 0;
+for (const ev of ["keydown", "mousedown", "mousemove", "wheel", "touchstart"]) document.addEventListener(ev, () => { const t = Date.now(); if (t - idleTick > 5000) { idleTick = t; idleReset(); } }, {passive: true});
+
 // ================= 历史版本：GitHub 保存了每次同步，逐个解密查看 =================
 let hMode = null, hPage = 1, hCache = {};
 async function ghApi(path) {
@@ -941,7 +993,7 @@ async function versionAt(sha) {
 }
 function openHist(noteId) {
   flushEdit();
-  hMode = noteId; hPage = 1;
+  hMode = noteId; hPage = 1; $("hList").style.display = "";
   const n = noteId != null ? find(noteId) : null;
   $("hTitle").textContent = n ? "历史版本 · " + listTitle(n) : "历史版本 / 找回删除的篇";
   $("hList").innerHTML = ""; $("hView").innerHTML = '<p class="hint">左边选一个时间点。每次同步都会留下一个版本。</p>';
@@ -1116,7 +1168,7 @@ for (const s of ["themeSeg", "fontSeg", "widthSeg"]) $(s).querySelectorAll("butt
 $("lock").onclick = async () => {
   flushEdit(); if (dirty) await sync();
   pass = null; keyCache = {}; opened.clear(); data = {notes: [], dels: {}}; clearTimeout(timer);
-  sessionStorage.clear(); localStorage.removeItem("qn_pass"); localStorage.removeItem("qn_box"); if (!dirty) localStorage.removeItem("qn_local");
+  sessionStorage.clear(); localStorage.removeItem("qn_pass"); // 本机缓存都是密文，保留（离线改动、仅本机的篇不会因锁定而丢）
   if (localStorage.getItem("qn_acct")) localStorage.removeItem("qn_cfg");
   select(null); status("已锁定"); showLogin("已锁定");
 };
@@ -1135,7 +1187,7 @@ document.addEventListener("keydown", e => {
   else if (k === "\\") { e.preventDefault(); $("app").classList.toggle("focus"); }
   else if (k === "s") { e.preventDefault(); flushEdit(); etag = null; sync(); }
   else if (k === "arrowup" || k === "arrowdown") {
-    const items = [...data.notes].sort((a, b) => (a.p !== b.p) ? (a.p ? -1 : 1) : b.u - a.u);
+    const items = data.notes.filter(n => !n.tr).sort((a, b) => (a.p !== b.p) ? (a.p ? -1 : 1) : b.u - a.u);
     const i = items.findIndex(n => n.id === current), j = k === "arrowup" ? i - 1 : i + 1;
     if (items[j]) { e.preventDefault(); select(items[j].id); }
   }
@@ -1158,8 +1210,8 @@ window.addEventListener("resize", grow);
   if (pend) { try { data = merge(data, await openBox(JSON.parse(pend))); dirty = true; } catch (e) {} }
   refresh();
   const last = +localStorage.getItem("qn_last");
-  if (last && find(last) && window.innerWidth > 760) { reading = true; select(last); }
-  sync();
+  if (last && find(last) && !find(last).tr && window.innerWidth > 760) { reading = true; select(last); }
+  idleReset(); sync();
 })();
 // PWA：可安装到桌面，断网也能打开
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
