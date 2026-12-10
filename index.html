@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>速记 · 网页版</title>
+<style>
+:root{--bg:#F6F4EE;--card:#fff;--text:#1A1A1A;--sub:#999;--btn:#E9E5DA;--btext:#333;--line:#E2DED3;--acc:#B07A00;--pri:#1A1A1A;--pritext:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--card:#1E1E1E;--text:#ECECEC;--sub:#8A8A8A;--btn:#2A2A2A;--btext:#DDD;--line:#333;--acc:#FFC400;--pri:#FFC400;--pritext:#1A1A1A}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:820px;margin:0 auto;padding:22px 16px 60px}
+h1{font-size:24px;margin:0;flex:1}
+.row{display:flex;gap:8px;align-items:center}
+button{border:0;border-radius:10px;background:var(--btn);color:var(--btext);padding:8px 14px;font-size:14px;cursor:pointer;font-family:inherit}
+button.pri{background:var(--pri);color:var(--pritext);font-weight:600}
+button:hover{filter:brightness(.96)}
+input,textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);padding:12px 14px;font:inherit;outline:none}
+textarea{resize:vertical}
+.hint{font-size:12px;color:var(--sub);margin:4px 0 12px}
+.warn{color:#d9534f}
+.card{background:var(--card);border-radius:12px;padding:10px 14px 12px;margin-bottom:8px;cursor:pointer;border:1px solid transparent}
+.card.pin{border-color:#FFC400}
+.card .t{font-size:12px;color:var(--sub)}
+.card .b{white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px}
+#reader{display:none}
+#body{white-space:pre-wrap;word-break:break-word;font-size:18px;line-height:1.8;padding:8px 4px 40px}
+#body a{color:var(--acc)}
+#editor{min-height:60vh;font-size:18px;line-height:1.7}
+.meta{font-size:12px;color:var(--sub);margin:10px 4px 6px}
+.box{background:var(--card);border-radius:14px;padding:20px;margin-top:20px}
+.box label{display:block;font-size:13px;color:var(--sub);margin:12px 0 4px}
+.chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--sub);margin-top:10px}
+.chk input{width:auto}
+.menu{position:relative}
+.menu .list{display:none;position:absolute;right:0;top:40px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;z-index:9;min-width:170px}
+.menu .list button{display:block;width:100%;text-align:left;background:none;padding:8px 10px}
+.menu.open .list{display:block}
+#toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#333;color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- 连接 -->
+<div id="setup" style="display:none">
+  <div class="row"><h1>速记 · 网页版</h1></div>
+  <div class="box">
+    <div style="font-size:14px">在手机速记里打开 ⚙ → ☁ 云同步，点「复制配置码」，粘贴到这里；再输入同一个同步口令。</div>
+    <label>配置码（QN1: 开头）</label>
+    <input id="cfg" placeholder="QN1:…" autocomplete="off">
+    <details style="margin-top:8px"><summary style="font-size:13px;color:var(--sub);cursor:pointer">或者手动填写</summary>
+      <label>仓库</label><input id="repo" placeholder="用户名/quicknote-sync" autocomplete="off">
+      <label>GitHub 令牌</label><input id="token" type="password" placeholder="github_pat_…" autocomplete="off">
+    </details>
+    <label>同步口令</label>
+    <input id="pass" type="password" placeholder="和手机上一样" autocomplete="new-password">
+    <div class="chk"><input type="checkbox" id="remTok" checked><span>在这台电脑记住仓库和令牌（公共电脑请取消）</span></div>
+    <div class="chk"><input type="checkbox" id="remPass"><span>记住口令（不勾选：关掉标签页就要重输）</span></div>
+    <div class="row" style="margin-top:16px"><button class="pri" id="connect">连接并解锁</button><span id="setupMsg" class="hint warn"></span></div>
+  </div>
+  <p class="hint">记录在你的手机上加密，GitHub 上只存密文；这个页面在浏览器里用口令解密，口令不会发到任何地方。</p>
+</div>
+
+<!-- 主界面 -->
+<div id="main" style="display:none">
+  <div class="row">
+    <h1>速记</h1>
+    <span id="count" class="hint" style="margin:0 6px"></span>
+    <button id="syncBtn">↻ 同步</button>
+    <div class="menu" id="mm"><button id="mmBtn">⋯</button><div class="list">
+      <button id="exportAll">导出全部为 TXT</button>
+      <button id="lock">锁定（清除口令）</button>
+      <button id="logout">退出（清除本机所有信息）</button>
+    </div></div>
+  </div>
+  <div id="status" class="hint">🔒</div>
+  <textarea id="input" rows="3" placeholder="写点什么…（Ctrl+Enter 保存）"></textarea>
+  <div class="row" style="margin:10px 0"><button id="clear">清空</button><span style="flex:1"></span><button class="pri" id="save" style="padding:9px 28px">保存</button></div>
+  <input id="search" placeholder="搜索" style="padding:8px 12px;border-radius:10px">
+  <div id="list" style="margin-top:10px"></div>
+</div>
+
+<!-- 阅读 / 编辑 -->
+<div id="reader">
+  <div class="row">
+    <button id="back">← 返回</button>
+    <span id="mode" class="hint" style="flex:1;text-align:center;margin:0">阅读 · 双击编辑</span>
+    <button id="copyAll">复制全文</button>
+    <div class="menu" id="rm"><button id="rmBtn">导出 ⋯</button><div class="list">
+      <button data-f="md">导出 Markdown</button>
+      <button data-f="txt">导出 TXT</button>
+      <button data-f="html">导出网页</button>
+      <button id="pinBtn">置顶</button>
+      <button id="delBtn" style="color:#d9534f">删除这篇</button>
+    </div></div>
+  </div>
+  <div id="meta" class="meta"></div>
+  <div id="body"></div>
+  <textarea id="editor" style="display:none"></textarea>
+</div>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const ITER = 150000, FILE = "notes.enc";
+const $ = id => document.getElementById(id);
+const te = new TextEncoder(), td = new TextDecoder();
+const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0));
+
+let cfg = null, pass = null, data = {notes: [], dels: {}}, sha = null, salt = null;
+let keyCache = {tag: null, key: null}, current = null, editing = false;
+let syncing = false, again = false, dirty = false, timer = null;
+
+function toast(m) { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 1800); }
+function fmt(ms, full) { const d = new Date(ms), p = n => String(n).padStart(2, "0"); return (full ? d.getFullYear() + "-" : "") + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()); }
+const mod = n => n.m || n.u || 0;
+
+// ---------- 加密 ----------
+async function key(s) {
+  const tag = pass + "|" + b64(s);
+  if (keyCache.tag === tag) return keyCache.key;
+  const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const k = await crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt: s, iterations: ITER}, base, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
+  keyCache = {tag, key: k}; return k;
+}
+async function open(box) {
+  const k = await key(unb64(box.salt));
+  try { return JSON.parse(td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(box.iv)}, k, unb64(box.ct)))); }
+  catch (e) { throw new Error("同步口令不对"); }
+}
+async function seal(obj, s) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await key(s), te.encode(JSON.stringify(obj))));
+  return JSON.stringify({v: 1, app: "quicknote", iter: ITER, salt: b64(s), iv: b64(iv), ct: b64(ct)});
+}
+
+// ---------- 合并（与手机端规则一致） ----------
+function merge(a, b) {
+  const dels = {};
+  for (const src of [a.dels || {}, b.dels || {}]) for (const k in src) if (src[k] > (dels[k] || 0)) dels[k] = src[k];
+  const by = {};
+  for (const src of [a.notes || [], b.notes || []]) for (const n of src) { const o = by[n.id]; if (!o || mod(n) > mod(o)) by[n.id] = n; }
+  const notes = Object.values(by).filter(n => !(dels[n.id] && dels[n.id] >= mod(n)));
+  const cut = Date.now() - 180 * 864e5, keep = {};
+  for (const k in dels) if (dels[k] > cut) keep[k] = dels[k];
+  return {notes, dels: keep};
+}
+
+// ---------- GitHub ----------
+function gh(method, accept, body) {
+  return fetch("https://api.github.com/repos/" + cfg.repo + "/contents/" + FILE + (method === "GET" ? "?t=" + Date.now() : ""), {
+    method, cache: "no-store",
+    headers: Object.assign({Authorization: "Bearer " + cfg.token, Accept: accept, "X-GitHub-Api-Version": "2022-11-28"}, body ? {"Content-Type": "application/json"} : {}),
+    body: body ? JSON.stringify(body) : undefined
+  });
+}
+async function err(r) {
+  let m = ""; try { m = (await r.json()).message || ""; } catch (e) {}
+  if (r.status === 401) return new Error("GitHub 令牌无效或已过期");
+  if (r.status === 403) return new Error("令牌权限不够或请求太频繁：" + m);
+  if (r.status === 404) return new Error("找不到仓库，检查仓库名和令牌权限");
+  return new Error("GitHub 返回 " + r.status + " " + m);
+}
+async function pull() {
+  const r = await gh("GET", "application/vnd.github+json");
+  if (r.status === 404) return {sha: null, text: null};
+  if (!r.ok) throw await err(r);
+  const o = await r.json();
+  let text;
+  if (!o.content && o.size > 0) { const r2 = await gh("GET", "application/vnd.github.raw+json"); if (!r2.ok) throw await err(r2); text = await r2.text(); }
+  else text = td.decode(unb64(o.content || ""));
+  return {sha: o.sha, text};
+}
+
+async function sync(quiet) {
+  if (!cfg || !pass) return;
+  if (syncing) { again = true; return; }
+  syncing = true; again = false;
+  const wasDirty = dirty; dirty = false;
+  status("🔒 同步中…");
+  try {
+    for (let i = 0; i < 4; i++) {
+      const rem = await pull();
+      let remote = {notes: [], dels: {}};
+      if (rem.text && rem.text.trim()) {
+        const box = JSON.parse(rem.text);
+        if (box.app && box.app !== "quicknote") throw new Error("仓库里的 notes.enc 不是速记的文件");
+        salt = unb64(box.salt);
+        remote = await open(box);
+        try { localStorage.getItem("qn_cfg") && localStorage.setItem("qn_box", rem.text); } catch (e) {}
+      } else if (!salt) salt = crypto.getRandomValues(new Uint8Array(16));
+      const merged = merge(merge(data, remote), {notes: [], dels: {}});
+      data = merge(data, merged); // 合并期间的本地改动也保留
+      const needPut = !rem.text || differs(merged, remote);
+      if (!needPut) { sha = rem.sha; break; }
+      const r = await gh("PUT", "application/vnd.github+json", {message: "sync from web", content: b64(te.encode(await seal(merged, salt))), ...(rem.sha ? {sha: rem.sha} : {})});
+      if (r.status === 409 || r.status === 422) { await new Promise(s => setTimeout(s, 600 * (i + 1))); continue; }
+      if (!r.ok) throw await err(r);
+      sha = (await r.json()).content.sha;
+      break;
+    }
+    status("🔒 已加密同步 " + fmt(Date.now()));
+    refresh();
+  } catch (e) {
+    if (wasDirty) dirty = true;
+    status("⚠ " + (e instanceof TypeError ? "连不上 GitHub，稍后自动再试" : e.message), true);
+    if (e.message === "同步口令不对") { pass = null; sessionStorage.removeItem("qn_pass"); localStorage.removeItem("qn_pass"); showSetup("同步口令不对，请重新输入"); }
+  } finally {
+    syncing = false;
+    if (again || dirty) schedule(2000);
+  }
+}
+function differs(a, b) {
+  if ((a.notes || []).length !== (b.notes || []).length) return true;
+  const m = {}; for (const n of b.notes || []) m[n.id] = mod(n);
+  for (const n of a.notes) if (m[n.id] !== mod(n)) return true;
+  return Object.keys(a.dels || {}).length !== Object.keys(b.dels || {}).length;
+}
+function schedule(ms) { clearTimeout(timer); timer = setTimeout(() => sync(), ms); }
+function changed() { dirty = true; refresh(); schedule(1500); }
+function status(t, bad) { const s = $("status"); s.textContent = t; s.className = "hint" + (bad ? " warn" : ""); }
+
+// ---------- 界面 ----------
+function sorted() { return [...data.notes].sort((a, b) => (a.p !== b.p) ? (a.p ? -1 : 1) : b.u - a.u); }
+function refresh() {
+  $("count").textContent = data.notes.length + " 条";
+  const q = $("search").value.trim().toLowerCase(), L = $("list");
+  L.innerHTML = "";
+  let shown = 0;
+  for (const n of sorted()) {
+    if (q && !n.t.toLowerCase().includes(q)) continue;
+    shown++;
+    const c = document.createElement("div");
+    c.className = "card" + (n.p ? " pin" : "");
+    const t = document.createElement("div"); t.className = "t"; t.textContent = (n.p ? "📌 " : "") + fmt(n.u);
+    const b = document.createElement("div"); b.className = "b"; b.textContent = n.t;
+    c.append(t, b); c.onclick = () => openNote(n.id, false);
+    L.append(c);
+  }
+  if (!shown) { const e = document.createElement("div"); e.className = "hint"; e.style.textAlign = "center"; e.style.marginTop = "30px"; e.textContent = data.notes.length ? "没找到匹配的记录" : "还没有记录"; L.append(e); }
+  if (current && !editing) { const n = find(current); if (!n) closeNote(); else renderReader(n); }
+}
+const find = id => data.notes.find(n => n.id === id);
+function newId() { let id = Date.now(); for (const n of data.notes) if (n.id >= id) id = n.id + 1; return id; }
+
+function addNote() {
+  const t = $("input").value;
+  if (!t.trim()) return toast("内容是空的");
+  const now = Date.now();
+  data.notes.push({id: newId(), c: now, u: now, m: now, t, p: false});
+  $("input").value = ""; sessionStorage.removeItem("qn_draft");
+  toast("已保存"); changed();
+}
+
+function linkify(text) {
+  const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  return esc(text).replace(/https?:\/\/[^\s<，。、）)】\]]+/g, u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + "</a>");
+}
+function renderReader(n) {
+  $("meta").textContent = (n.p ? "📌 " : "") + "创建 " + fmt(n.c, 1) + (n.u !== n.c ? "  ·  修改 " + fmt(n.u, 1) : "") + "  ·  " + n.t.length + " 字";
+  $("body").innerHTML = linkify(n.t);
+  $("pinBtn").textContent = n.p ? "取消置顶" : "置顶";
+}
+function openNote(id, edit) {
+  const n = find(id); if (!n) return;
+  current = id; editing = edit;
+  $("main").style.display = "none"; $("reader").style.display = "block";
+  $("mode").textContent = edit ? "编辑中 · 自动保存" : "阅读 · 双击编辑";
+  $("back").textContent = edit ? "完成" : "← 返回";
+  $("body").style.display = edit ? "none" : "block";
+  $("editor").style.display = edit ? "block" : "none";
+  renderReader(n);
+  if (edit) { const e = $("editor"); e.value = n.t; e.focus(); e.setSelectionRange(e.value.length, e.value.length); }
+  window.scrollTo(0, 0);
+}
+let editTimer = null;
+function commitEdit() {
+  const n = find(current); if (!n) return;
+  const t = $("editor").value;
+  if (!t.trim() || t === n.t) return;
+  n.t = t; n.u = n.m = Date.now(); dirty = true; schedule(2000);
+}
+function closeNote() {
+  if (editing) commitEdit();
+  current = null; editing = false;
+  $("reader").style.display = "none"; $("main").style.display = "block";
+  refresh();
+}
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type: type + ";charset=utf-8"}));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function title(n) { let t = n.t.trim().split("\n")[0].replace(/^#+\s*/, "").trim().slice(0, 30); return (t || "速记").replace(/[\\/:*?"<>|]/g, " "); }
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); }
+  catch (e) { const x = document.createElement("textarea"); x.value = t; document.body.append(x); x.select(); document.execCommand("copy"); x.remove(); }
+  toast("已复制");
+}
+
+// ---------- 连接 ----------
+function readCfgCode(s) {
+  s = s.trim(); if (!s.startsWith("QN1:")) return null;
+  try { return JSON.parse(td.decode(unb64(s.slice(4)))); } catch (e) { return null; }
+}
+function showSetup(msg) {
+  $("main").style.display = "none"; $("reader").style.display = "none"; $("setup").style.display = "block";
+  if (cfg) { $("repo").value = cfg.repo; $("token").value = cfg.token; }
+  $("setupMsg").textContent = msg || "";
+  (cfg ? $("pass") : $("cfg")).focus();
+}
+async function connect() {
+  let c = readCfgCode($("cfg").value) || (cfg && !$("cfg").value.trim() ? cfg : null);
+  if (!c) {
+    const repo = $("repo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/+$/, ""), token = $("token").value.trim();
+    if (repo && token) c = {repo, token};
+  }
+  if (!c || !/^[\w.-]+\/[\w.-]+$/.test(c.repo) || !c.token) return $("setupMsg").textContent = "配置码或仓库/令牌不对";
+  const p = $("pass").value;
+  if (p.length < 8) return $("setupMsg").textContent = "口令至少 8 位";
+  cfg = c; pass = p;
+  if ($("remTok").checked) localStorage.setItem("qn_cfg", JSON.stringify(cfg)); else { localStorage.removeItem("qn_cfg"); localStorage.removeItem("qn_box"); sessionStorage.setItem("qn_cfg", JSON.stringify(cfg)); }
+  if ($("remPass").checked) localStorage.setItem("qn_pass", pass); else { localStorage.removeItem("qn_pass"); sessionStorage.setItem("qn_pass", pass); }
+  $("setupMsg").textContent = "解锁中…";
+  $("pass").value = ""; $("cfg").value = "";
+  $("setup").style.display = "none"; $("main").style.display = "block";
+  refresh(); await sync();
+}
+
+// ---------- 事件 ----------
+$("connect").onclick = connect;
+$("pass").onkeydown = e => { if (e.key === "Enter") connect(); };
+$("save").onclick = addNote;
+$("clear").onclick = () => { $("input").value = ""; sessionStorage.removeItem("qn_draft"); };
+$("input").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addNote(); } };
+$("input").oninput = () => sessionStorage.setItem("qn_draft", $("input").value);
+$("search").oninput = refresh;
+$("syncBtn").onclick = () => sync();
+$("back").onclick = () => editing ? (commitEdit(), openNote(current, false)) : closeNote();
+$("body").ondblclick = () => openNote(current, true);
+$("editor").oninput = () => { clearTimeout(editTimer); editTimer = setTimeout(commitEdit, 800); };
+$("copyAll").onclick = () => copyText(editing ? $("editor").value : find(current).t);
+for (const id of ["mm", "rm"]) $(id + "Btn").onclick = e => { e.stopPropagation(); $(id).classList.toggle("open"); };
+document.addEventListener("click", () => { $("mm").classList.remove("open"); $("rm").classList.remove("open"); });
+document.querySelectorAll("#rm [data-f]").forEach(b => b.onclick = () => {
+  const n = find(current), f = b.dataset.f, name = title(n) + "." + f;
+  if (f === "html") download(name, '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + title(n) + '</title><style>body{max-width:720px;margin:24px auto;padding:0 16px;font:17px/1.8 "PingFang SC","Microsoft YaHei",sans-serif;white-space:pre-wrap}</style></head><body>' + linkify(n.t) + "</body></html>", "text/html");
+  else download(name, n.t, f === "md" ? "text/markdown" : "text/plain");
+});
+$("pinBtn").onclick = () => { const n = find(current); n.p = !n.p; n.m = Date.now(); changed(); };
+$("delBtn").onclick = () => {
+  if (!confirm("删除这篇？删除后所有设备上都会消失。")) return;
+  const id = current; data.dels[id] = Date.now(); data.notes = data.notes.filter(n => n.id !== id);
+  current = null; editing = false; closeNote(); changed();
+};
+$("exportAll").onclick = () => {
+  const s = [...data.notes].sort((a, b) => b.c - a.c).map(n => "==== " + fmt(n.c, 1) + (n.p ? " [置顶]" : "") + " ====\n" + n.t + "\n").join("\n");
+  download("速记备份_" + fmt(Date.now(), 1).replace(/[- :]/g, "") + ".txt", s, "text/plain");
+};
+$("lock").onclick = () => { pass = null; keyCache = {}; data = {notes: [], dels: {}}; sessionStorage.removeItem("qn_pass"); localStorage.removeItem("qn_pass"); showSetup("已锁定"); };
+$("logout").onclick = () => { if (!confirm("清除这台电脑上保存的令牌、口令和缓存？（GitHub 上的记录不受影响）")) return; localStorage.clear(); sessionStorage.clear(); location.reload(); };
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if (editing) commitEdit(); if (dirty) sync(); } else if (pass) sync(); });
+window.addEventListener("beforeunload", e => { if (editing) commitEdit(); if (dirty) { sync(); e.preventDefault(); e.returnValue = ""; } });
+setInterval(() => { if (pass && !document.hidden && !editing) sync(); }, 60000);
+
+// ---------- 启动 ----------
+(async () => {
+  if (!window.crypto || !crypto.subtle) { document.body.innerHTML = "<p style='padding:30px'>这个浏览器不支持加密功能，请用新版 Chrome、Edge 或 Firefox 打开。</p>"; return; }
+  try { cfg = JSON.parse(localStorage.getItem("qn_cfg") || sessionStorage.getItem("qn_cfg") || "null"); } catch (e) {}
+  pass = localStorage.getItem("qn_pass") || sessionStorage.getItem("qn_pass");
+  $("input").value = sessionStorage.getItem("qn_draft") || "";
+  if (!cfg || !pass) return showSetup();
+  $("main").style.display = "block";
+  const cached = localStorage.getItem("qn_box");
+  if (cached) { try { const box = JSON.parse(cached); salt = unb64(box.salt); data = await open(box); refresh(); } catch (e) {} }
+  refresh(); sync();
+})();
+</script>
+</body>
+</html>
