@@ -100,6 +100,37 @@ kbd{font:11px var(--sans);color:var(--sub);border:1px solid var(--line);border-r
 #setupMsg{color:var(--danger);font-size:12.5px;min-height:18px;margin-top:8px}
 details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px}
 
+/* 登录首页 */
+#login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:55;overflow:auto}
+.logo{width:56px;height:56px;border-radius:16px;background:var(--text);color:var(--bg);font:700 28px var(--serif);display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
+.lbox{text-align:center}.lbox .chk{justify-content:flex-start}
+.lbox label:not(.chk){text-align:left}
+.link{color:var(--sub);font-size:12.5px;text-decoration:underline;text-underline-offset:3px;padding:4px;margin-top:10px}
+.link:hover{background:none;color:var(--text)}
+#loginMsg{color:var(--danger);font-size:12.5px;min-height:18px;margin-top:8px}
+/* 弹窗 */
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.28);display:none;align-items:center;justify-content:center;z-index:70}
+#modal .sbox{width:380px}
+#modal .sbox h2{font-size:17px;margin-bottom:4px}
+.row2{display:flex;gap:8px;margin-top:18px}.row2 button{flex:1;margin:0}
+.sec{background:var(--btn);padding:10px 18px;border-radius:9px}
+/* 右键菜单 */
+#ctx{position:fixed;display:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px;z-index:80;min-width:200px;box-shadow:0 10px 32px rgba(0,0,0,.16);font-size:13.5px}
+#ctx button{display:flex;width:100%;text-align:left;padding:7px 10px;justify-content:space-between;align-items:center}
+#ctx button:disabled{opacity:.4;cursor:default;background:none}
+#ctx hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+#ctx .danger{color:var(--danger)}
+/* 加密笔记的解锁面板 */
+#lockPane{display:none;text-align:center;padding-top:12vh}
+#lockPane .big{font-size:40px}
+#lockPane h3{font:600 20px var(--serif);margin:10px 0 4px}
+#lockPane p{color:var(--sub);font-size:13px;margin:0 0 18px}
+#lockPane input{width:260px;border:1px solid var(--line);background:var(--card);border-radius:9px;padding:10px 12px;outline:none;text-align:center}
+#lockPane input:focus{border-color:var(--acc)}
+#lockPane button{margin-left:6px;background:var(--text);color:var(--bg);padding:10px 16px;border-radius:9px;font-weight:600}
+#lockMsg{color:var(--danger);font-size:12.5px;min-height:18px;margin-top:10px}
+.item .lk{color:var(--acc);margin-right:4px}
+
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:13px;display:none;z-index:60}
 
 /* 窄屏：单栏 */
@@ -113,6 +144,28 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
 </style>
 </head>
 <body>
+
+<!-- 登录首页 -->
+<div id="login">
+  <div class="sbox lbox">
+    <div class="logo">速</div>
+    <h2>速记</h2>
+    <p>私人加密笔记 · 手机和电脑实时同步</p>
+    <label>账户名</label>
+    <input id="lUser" type="text" autocomplete="username" spellcheck="false">
+    <label>密码</label>
+    <input id="lPass" type="password" autocomplete="current-password">
+    <label class="chk"><input type="checkbox" id="lRem">在这台电脑保持登录（公共电脑别勾）</label>
+    <button class="pri" id="lGo">登录</button>
+    <div id="loginMsg"></div>
+    <button class="link" id="toSetup">首次使用？用手机上的配置码连接</button>
+  </div>
+</div>
+
+<!-- 通用弹窗 -->
+<div id="modal"><div class="sbox" id="mbox"></div></div>
+<!-- 右键菜单 -->
+<div id="ctx"></div>
 
 <!-- 连接 -->
 <div id="setup">
@@ -128,9 +181,10 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
     <label>同步口令</label>
     <input id="pass" type="password" placeholder="和手机上的一样" autocomplete="new-password">
     <label class="chk"><input type="checkbox" id="remTok" checked>在这台电脑记住仓库和令牌（公共电脑请取消）</label>
-    <label class="chk"><input type="checkbox" id="remPass">记住口令（不勾：关掉标签页就要重新输入）</label>
+    <label class="chk"><input type="checkbox" id="remPass">记住口令（不勾：关掉标签页就要重新登录）</label>
     <button class="pri" id="connect">连接并解锁</button>
     <div id="setupMsg"></div>
+    <button class="link" id="toLogin">已经设置过账户？返回登录</button>
     <p style="font-size:12px;color:var(--sub);margin:6px 0 0">记录在设备上加密，GitHub 只存密文。口令只在这个浏览器里用来解密，不会发送到任何地方。</p>
   </div>
 </div>
@@ -152,10 +206,11 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
         <div class="seg" id="fontSeg"><button data-v="serif">宋体</button><button data-v="sans">黑体</button></div>
         <div class="seg" id="widthSeg"><button data-v="620">窄</button><button data-v="700">中</button><button data-v="860">宽</button></div>
         <hr>
-        <button id="exportAll">导出全部为 TXT</button>
+        <button id="acctBtn">设置登录账户…</button>
+        <button id="exportAll">导出全部为 TXT（加密的篇保持加密）</button>
         <button id="shortcuts">快捷键</button>
         <hr>
-        <button id="lock">锁定</button>
+        <button id="lock">锁定（回到登录页）</button>
         <button id="logout" class="danger">退出并清除本机信息</button>
       </div></div>
     </div>
@@ -176,6 +231,8 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
         <button data-f="txt">导出纯文本<kbd>.txt</kbd></button>
         <button data-f="html">导出网页<kbd>.html</kbd></button>
         <hr>
+        <button id="lockBtn">加密这篇…</button>
+        <hr>
         <button id="delBtn" class="danger">删除这篇</button>
       </div></div>
     </div>
@@ -184,6 +241,9 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
       <div class="page" id="page" style="display:none">
         <textarea id="ed" placeholder="第一行是标题…" spellcheck="false"></textarea>
         <div id="view" style="display:none"></div>
+        <div id="lockPane"><div class="big">🔒</div><h3 id="lockTitle"></h3><p>这篇单独加了密码</p>
+          <div><input id="lockPw" type="password" placeholder="输入这篇的密码" autocomplete="off"><button id="lockGo">解锁</button></div>
+          <div id="lockMsg"></div></div>
       </div>
     </div>
   </main>
@@ -215,13 +275,36 @@ function when(ms) {
 function full(ms) { const d = new Date(ms); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
 
 // ================= 加密（与手机端一致） =================
-async function key(s) {
-  const tag = pass + "|" + b64(s);
-  if (keyCache.tag === tag) return keyCache.key;
-  const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveKey"]);
-  const k = await crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt: s, iterations: ITER}, base, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
-  keyCache = {tag, key: k}; return k;
+async function derive(pw, s, iter) {
+  const base = await crypto.subtle.importKey("raw", te.encode(pw), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt: s, iterations: iter}, base, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
 }
+async function keyFor(pw, s) {
+  const tag = pw + "|" + b64(s);
+  if (keyCache[tag]) return keyCache[tag];
+  const ks = Object.keys(keyCache); if (ks.length > 30) delete keyCache[ks[0]];
+  return keyCache[tag] = await derive(pw, s, ITER);
+}
+const key = s => keyFor(pass, s);
+
+// ===== 单篇加密：文本变成「🔒 标题 + QNLOCK1:密文」，手机端同样识别 =====
+const LOCK_RE = /\nQNLOCK1:([A-Za-z0-9+/=]+)\s*$/;
+const isLocked = t => LOCK_RE.test(t || "");
+const lockHint = t => (t || "").split("\n")[0].replace(/^🔒\s*/, "").trim() || "加密记录";
+async function lockText(plain, pw, hint, s) {
+  s = s || crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await keyFor(pw, s), te.encode(plain)));
+  return "🔒 " + (hint || "加密记录").replace(/\n/g, " ") + "\nQNLOCK1:" + b64(te.encode(JSON.stringify({s: b64(s), i: b64(iv), c: b64(ct)})));
+}
+async function unlockText(t, pw) {
+  const o = JSON.parse(td.decode(unb64(t.match(LOCK_RE)[1])));
+  const s = unb64(o.s);
+  try { return {plain: td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(o.i)}, await keyFor(pw, s), unb64(o.c))), salt: s}; }
+  catch (e) { throw new Error("密码不对"); }
+}
+const opened = new Map(); // id -> {pw, plain, salt, hint, ct}：本次打开期间已解锁的篇
+function plainOf(n) { if (!isLocked(n.t)) return n.t; const o = opened.get(n.id); return o && o.ct === n.t ? o.plain : null; }
 async function openBox(box) {
   const k = await key(unb64(box.salt));
   try { return JSON.parse(td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(box.iv)}, k, unb64(box.ct)))); }
@@ -322,7 +405,7 @@ async function sync() {
     if (wasDirty) dirty = true;
     errStreak++;
     status(e instanceof TypeError ? "连不上 GitHub，自动重试中" : e.message, "bad");
-    if (e.message === "同步口令不对") { pass = null; sessionStorage.removeItem("qn_pass"); localStorage.removeItem("qn_pass"); showSetup("同步口令不对，请重新输入"); syncing = false; return; }
+    if (e.message === "同步口令不对") { pass = null; sessionStorage.removeItem("qn_pass"); localStorage.removeItem("qn_pass"); showSetup("同步口令不对：手机上可能改过口令，请输入新的"); syncing = false; return; }
   }
   syncing = false;
   next(again || dirty ? 150 : null);
@@ -342,11 +425,12 @@ function previewOf(t) { const s = t.trim(); const i = s.indexOf("\n"); return i 
 function esc(s) { return s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
 function hl(s, q) { if (!q) return esc(s); const i = s.toLowerCase().indexOf(q); if (i < 0) return esc(s); return esc(s.slice(0, i)) + "<mark>" + esc(s.slice(i, i + q.length)) + "</mark>" + esc(s.slice(i + q.length)); }
 
+function listTitle(n) { return isLocked(n.t) ? lockHint(n.t) : titleOf(n.t); }
 function refresh() {
   $("count").textContent = data.notes.length ? data.notes.length + " 篇" : "";
   const q = $("search").value.trim().toLowerCase();
-  const arr = [...data.notes].sort((a, b) => b.u - a.u).filter(n => !q || n.t.toLowerCase().includes(q));
-  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "")).join(",");
+  const arr = [...data.notes].sort((a, b) => b.u - a.u).filter(n => !q || (isLocked(n.t) ? (plainOf(n) || lockHint(n.t)) : n.t).toLowerCase().includes(q));
+  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "")).join(",");
   if (sig !== lastListSig) {
     lastListSig = sig;
     const L = $("list"); L.innerHTML = "";
@@ -354,10 +438,12 @@ function refresh() {
     const add = n => {
       const d = document.createElement("div");
       d.className = "item" + (n.id === current ? " on" : "");
-      let pv = previewOf(n.t);
-      if (q && !titleOf(n.t).toLowerCase().includes(q)) { const i = n.t.toLowerCase().indexOf(q); pv = n.t.slice(Math.max(0, i - 20), i + 100).replace(/\s+/g, " "); }
-      d.innerHTML = '<div class="tt">' + hl(titleOf(n.t), q) + '</div>' + (pv ? '<div class="pv">' + hl(pv, q) + '</div>' : "") + '<div class="tm">' + when(n.u) + " · " + n.t.length + " 字</div>";
+      const lk = isLocked(n.t), pt = plainOf(n);
+      let pv = lk ? (pt != null ? "已解锁 · 本次打开期间可编辑" : "已加密 · 点开输入密码") : previewOf(n.t);
+      if (q && !lk && !titleOf(n.t).toLowerCase().includes(q)) { const i = n.t.toLowerCase().indexOf(q); pv = n.t.slice(Math.max(0, i - 20), i + 100).replace(/\s+/g, " "); }
+      d.innerHTML = '<div class="tt">' + (lk ? '<span class="lk">' + (pt != null ? "🔓" : "🔒") + "</span>" : "") + hl(listTitle(n), q) + '</div>' + (pv ? '<div class="pv">' + hl(pv, lk ? "" : q) + '</div>' : "") + '<div class="tm">' + when(n.u) + (lk ? "" : " · " + n.t.length + " 字") + "</div>";
       d.onclick = () => select(n.id);
+      d.oncontextmenu = e => { e.preventDefault(); ctxList(n, e); };
       L.append(d);
     };
     if (pins.length) { L.insertAdjacentHTML("beforeend", '<div class="group">📌 置顶</div>'); pins.forEach(add); if (rest.length) L.insertAdjacentHTML("beforeend", '<div class="group">全部</div>'); }
@@ -373,6 +459,15 @@ function syncCurrent() {
   const n = find(current);
   if (!n) { if (current !== draftId) { toast("这篇已在别的设备上删除"); select(null); } return; }
   // 远端有更新且本机没有未提交的输入时，直接换成新内容（保持光标位置）
+  if (isLocked(n.t)) {
+    const o = opened.get(n.id);
+    if (!o) { showLockPane(n); return; }
+    if (o.ct !== n.t && !pendingEdit) {
+      unlockText(n.t, o.pw).then(r => { o.plain = r.plain; o.salt = r.salt; o.ct = n.t; o.hint = lockHint(n.t); if (current === n.id && !pendingEdit) { putText(o.plain); if (reading) $("view").innerHTML = linkify(o.plain); meta(); } })
+        .catch(() => { opened.delete(n.id); showLockPane(n); });
+    }
+    meta(); return;
+  }
   const ed = $("ed");
   if (ed.value !== n.t && !pendingEdit) {
     const pos = ed.selectionStart, end = ed.selectionEnd;
@@ -385,7 +480,9 @@ function syncCurrent() {
 function meta() {
   const n = find(current);
   if (!n) { $("meta").textContent = current === draftId && current != null ? "新记录 · 输入后自动保存" : ""; return; }
-  $("meta").textContent = "修改于 " + full(n.u) + "  ·  " + n.t.replace(/\s/g, "").length + " 字";
+  const pt = plainOf(n);
+  $("meta").textContent = (isLocked(n.t) ? (pt != null ? "🔓 已解锁  ·  " : "🔒 已加密  ·  ") : "") + "修改于 " + full(n.u) + (pt != null ? "  ·  " + pt.replace(/\s/g, "").length + " 字" : "");
+  $("lockBtn").textContent = isLocked(n.t) ? "移除这篇的加密" : "加密这篇…";
   $("pinBtn").style.color = n.p ? "var(--acc)" : "";
 }
 function select(id, isNew) {
@@ -398,12 +495,38 @@ function select(id, isNew) {
   $("app").classList.toggle("reading", has);
   if (!has) { lastListSig = ""; refresh(); return; }
   const n = find(id);
-  $("ed").value = n ? n.t : "";
+  $("lockPane").style.display = "none";
+  if (n && isLocked(n.t) && plainOf(n) == null) { $("ed").value = ""; showLockPane(n); lastListSig = ""; refresh(); return; }
+  $("ed").value = n ? (plainOf(n) ?? "") : "";
   setReading(isNew ? false : reading);
   lastListSig = ""; refresh(); grow();
   $("scroll").scrollTop = 0;
   if (!reading) { $("ed").focus(); if (!isNew) $("ed").setSelectionRange(0, 0); }
   try { localStorage.setItem("qn_last", id); } catch (e) {}
+}
+function putText(t) {
+  const ed = $("ed"), pos = ed.selectionStart, end = ed.selectionEnd;
+  ed.value = t; grow();
+  if (document.activeElement === ed) ed.setSelectionRange(Math.min(pos, t.length), Math.min(end, t.length));
+}
+function showLockPane(n) {
+  $("ed").style.display = "none"; $("view").style.display = "none";
+  $("lockPane").style.display = "block";
+  $("lockTitle").textContent = lockHint(n.t);
+  $("lockMsg").textContent = ""; $("lockPw").value = "";
+  meta();
+  setTimeout(() => $("lockPw").focus(), 30);
+}
+async function tryUnlock() {
+  const n = find(current); if (!n) return;
+  $("lockMsg").textContent = "解锁中…";
+  try {
+    const r = await unlockText(n.t, $("lockPw").value);
+    opened.set(n.id, {pw: $("lockPw").value, plain: r.plain, salt: r.salt, hint: lockHint(n.t), ct: n.t});
+    $("lockPw").value = "";
+    $("lockPane").style.display = "none";
+    select(n.id);
+  } catch (e) { $("lockMsg").textContent = e.message; $("lockPw").select(); }
 }
 function newNote() {
   const now = Date.now(); let id = now;
@@ -419,6 +542,13 @@ function flushEdit() {
   pendingEdit = false;
   const t = $("ed").value, now = Date.now();
   let n = find(current);
+  if (n && isLocked(n.t)) {
+    const o = opened.get(n.id);
+    if (!o || t === o.plain || !t.trim()) return;
+    o.plain = t;
+    lockText(t, o.pw, o.hint, o.salt).then(ct => { o.ct = n.t = ct; n.u = n.m = Date.now(); dirty = true; refresh(); if (!syncing) next(200); else again = true; });
+    return;
+  }
   if (!n) {
     if (!t.trim()) return;
     n = {id: current, c: now, u: now, m: now, t, p: false};
@@ -435,12 +565,13 @@ function grow() { const e = $("ed"); e.style.height = "auto"; e.style.height = e
 function linkify(t) { return esc(t).replace(/https?:\/\/[^\s<，。、）)】\]"]+/g, u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + "</a>"); }
 function setReading(r) {
   reading = r;
+  if ($("lockPane").style.display === "block") return;
   const n = find(current);
   $("ed").style.display = r ? "none" : "block";
   $("view").style.display = r ? "block" : "none";
   $("modeBtn").textContent = r ? "✎" : "👁";
   $("modeBtn").title = r ? "编辑（Ctrl+E）" : "阅读（Ctrl+E）";
-  if (r) $("view").innerHTML = linkify(n ? n.t : $("ed").value);
+  if (r) $("view").innerHTML = linkify(n ? (plainOf(n) ?? "") : $("ed").value);
   else { grow(); $("ed").focus(); }
 }
 
@@ -476,6 +607,7 @@ matchMedia("(prefers-color-scheme:dark)").addEventListener("change", applyPrefs)
 // ================= 连接 =================
 function readCode(s) { s = s.trim(); if (!s.startsWith("QN1:")) return null; try { return JSON.parse(td.decode(unb64(s.slice(4)))); } catch (e) { return null; } }
 function showSetup(msg) {
+  $("login").style.display = "none";
   $("setup").style.display = "flex";
   if (cfg) { $("repo").value = cfg.repo; $("token").value = cfg.token; }
   $("setupMsg").textContent = msg || "";
@@ -489,16 +621,96 @@ async function connect() {
   }
   if (!c || !/^[\w.-]+\/[\w.-]+$/.test(c.repo) || !c.token) return $("setupMsg").textContent = "配置码不对，或仓库、令牌没填";
   const p = $("pass").value;
-  if (p.length < 8) return $("setupMsg").textContent = "口令至少 8 位";
+  if (!p) return $("setupMsg").textContent = "请输入同步口令";
   cfg = c; pass = p; etag = null;
   if ($("remTok").checked) localStorage.setItem("qn_cfg", JSON.stringify(cfg));
   else { localStorage.removeItem("qn_cfg"); localStorage.removeItem("qn_box"); sessionStorage.setItem("qn_cfg", JSON.stringify(cfg)); }
   if ($("remPass").checked) localStorage.setItem("qn_pass", pass); else { localStorage.removeItem("qn_pass"); sessionStorage.setItem("qn_pass", pass); }
   $("pass").value = ""; $("cfg").value = "";
-  $("setup").style.display = "none";
-  status("解锁中…", "busy");
-  refresh(); await sync();
+  enter();
+  if (!localStorage.getItem("qn_acct")) setTimeout(() => setupAccount(true), 1500);
 }
+function enter() {
+  $("setup").style.display = "none"; $("login").style.display = "none";
+  status("解锁中…", "busy");
+  refresh(); sync();
+}
+
+// ================= 登录账户：账户名 + 密码 → 取回加密的连接信息 =================
+// 账户文件存在网站仓库的 a/<哈希>.json，内容是用「账户名+密码」加密的 {仓库, 令牌, 同步口令}。
+const SITE_REPO = (() => { const m = location.hostname.match(/^([\w-]+)\.github\.io$/), seg = location.pathname.split("/")[1]; return m && seg ? m[1] + "/" + seg : "fjzzlh303-bit/quicknote"; })();
+const AITER = 600000;
+async function acctPath(user) { const h = new Uint8Array(await crypto.subtle.digest("SHA-256", te.encode("quicknote|" + user.trim().toLowerCase()))); return "a/" + [...h].map(x => x.toString(16).padStart(2, "0")).join("") + ".json"; }
+const acctSecret = (user, pw) => user.trim().toLowerCase() + "\n" + pw;
+function showLogin(msg) {
+  $("setup").style.display = "none";
+  $("login").style.display = "flex";
+  $("loginMsg").textContent = msg || "";
+  $("lUser").value = localStorage.getItem("qn_acct") || $("lUser").value;
+  setTimeout(() => ($("lUser").value ? $("lPass") : $("lUser")).focus(), 50);
+}
+async function fetchAcct(path) {
+  try { const r = await fetch(path + "?t=" + Date.now(), {cache: "no-store"}); if (r.ok) return await r.text(); } catch (e) {}
+  try { const r = await fetch("https://api.github.com/repos/" + SITE_REPO + "/contents/" + path, {cache: "no-store", headers: {Accept: "application/vnd.github.raw+json"}}); if (r.ok) return await r.text(); } catch (e) {}
+  return null;
+}
+async function login() {
+  const user = $("lUser").value, pw = $("lPass").value;
+  if (!user.trim() || !pw) return $("loginMsg").textContent = "请输入账户名和密码";
+  $("lGo").disabled = true; $("loginMsg").textContent = ""; $("lGo").textContent = "登录中…";
+  try {
+    const text = await fetchAcct(await acctPath(user));
+    if (!text) throw 0;
+    const box = JSON.parse(text);
+    let o;
+    try { o = JSON.parse(td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(box.iv)}, await derive(acctSecret(user, pw), unb64(box.salt), box.iter || AITER), unb64(box.ct)))); } catch (e) { throw 0; }
+    cfg = {repo: o.repo, token: o.token}; pass = o.pass; etag = null;
+    const st = $("lRem").checked ? localStorage : sessionStorage;
+    st.setItem("qn_cfg", JSON.stringify(cfg)); st.setItem("qn_pass", pass);
+    localStorage.setItem("qn_acct", user.trim());
+    $("lPass").value = "";
+    enter();
+  } catch (e) {
+    $("loginMsg").textContent = "账户名或密码不对";
+    $("lPass").select();
+  }
+  $("lGo").disabled = false; $("lGo").textContent = "登录";
+}
+async function setupAccount(first) {
+  if (!cfg || !pass) return;
+  const fields = [{label: "账户名", value: localStorage.getItem("qn_acct") || ""}, {label: "密码", type: "password"}, {label: "再输一次", type: "password"}];
+  fields.check = v => !v[0].trim() ? "账户名不能为空" : !v[1] ? "密码不能为空" : v[1] !== v[2] ? "两次密码不一样" : "";
+  const v = await ask(first ? "设置登录账户（推荐）" : "设置登录账户",
+    "以后在任何电脑打开这个网址，输入账户名和密码就能进来，不用再找配置码。" + (first ? "也可以先跳过，之后在 ⚙ 里设置。" : ""), fields, "保存账户");
+  if (!v) return;
+  const [user, pw] = v;
+  if (pw.length < 8 && !confirm("密码少于 8 位。账户文件放在公开仓库里，别人拿到后可以离线反复猜密码，短密码更容易被猜中。仍然用这个密码？")) return setupAccount(first);
+  toast("正在加密账户…");
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const k = await derive(acctSecret(user, pw), salt, AITER);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, k, te.encode(JSON.stringify({repo: cfg.repo, token: cfg.token, pass}))));
+  const body = JSON.stringify({v: 1, app: "quicknote-account", iter: AITER, salt: b64(salt), iv: b64(iv), ct: b64(ct)});
+  const path = await acctPath(user), api = "https://api.github.com/repos/" + SITE_REPO + "/contents/" + path;
+  const H = {Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"};
+  try {
+    let sha; const g = await fetch(api, {headers: H, cache: "no-store"}); if (g.ok) sha = (await g.json()).sha;
+    const r = await fetch(api, {method: "PUT", headers: Object.assign({"Content-Type": "application/json"}, H), body: JSON.stringify({message: "account", content: b64(te.encode(body)), ...(sha ? {sha} : {})})});
+    if (!r.ok) throw r.status;
+    localStorage.setItem("qn_acct", user.trim());
+    alert("账户已保存。大约 1 分钟后，在任何电脑打开这个网址都能用「" + user.trim() + "」登录。");
+  } catch (e) {
+    // 令牌没有网站仓库的写权限：改用 GitHub 网页新建文件（需要你在 GitHub 上已登录）
+    localStorage.setItem("qn_acct", user.trim());
+    alert("同步令牌没有网站仓库的写权限，所以改用 GitHub 网页保存：\n\n接下来会打开一个已经填好内容的 GitHub 页面，点右上角绿色的「Commit changes」，再确认一次即可。");
+    window.open("https://github.com/" + SITE_REPO + "/new/main?filename=" + encodeURIComponent(path) + "&value=" + encodeURIComponent(body), "_blank");
+  }
+}
+$("lGo").onclick = login;
+$("lPass").onkeydown = e => { if (e.key === "Enter") login(); };
+$("lUser").onkeydown = e => { if (e.key === "Enter") $("lPass").focus(); };
+$("toSetup").onclick = () => showSetup();
+$("toLogin").onclick = () => showLogin();
+$("acctBtn").onclick = () => setupAccount(false);
 
 // ================= 事件 =================
 $("connect").onclick = connect;
@@ -517,20 +729,153 @@ $("sideBtn").onclick = () => $("app").classList.toggle("focus");
 $("backBtn").onclick = () => select(null);
 $("fsUp").onclick = () => { prefs.fs = Math.min(26, (prefs.fs || 18) + 1); applyPrefs(); };
 $("fsDown").onclick = () => { prefs.fs = Math.max(14, (prefs.fs || 18) - 1); applyPrefs(); };
-$("pinBtn").onclick = () => { flushEdit(); const n = find(current); if (!n) return; n.p = !n.p; n.m = Date.now(); dirty = true; refresh(); next(150); toast(n.p ? "已置顶" : "已取消置顶"); };
-$("copyBtn").onclick = () => copyText($("ed").value);
-$("delBtn").onclick = () => {
-  const n = find(current); if (!n) return select(null);
-  if (!confirm("删除「" + titleOf(n.t).slice(0, 20) + "」？所有设备上都会删除。")) return;
-  data.dels[n.id] = Date.now(); data.notes = data.notes.filter(x => x.id !== n.id);
-  pendingEdit = false; dirty = true; select(null); next(150);
-};
+$("pinBtn").onclick = () => togglePin(find(current));
+$("copyBtn").onclick = () => copyNote(find(current));
+$("delBtn").onclick = () => { const n = find(current); if (!n) return select(null); delNote(n); };
 document.querySelectorAll("#noteMenu [data-f]").forEach(b => b.onclick = () => {
-  flushEdit(); const n = find(current); if (!n) return;
-  const f = b.dataset.f, name = safeName(n) + "." + f;
-  if (f === "html") download(name, '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(titleOf(n.t)) + '</title><style>body{max-width:720px;margin:40px auto;padding:0 20px;font:18px/1.85 "Songti SC","SimSun",serif;white-space:pre-wrap;color:#222}a{color:#B8860B}</style></head><body>' + linkify(n.t) + "</body></html>", "text/html");
-  else download(name, n.t, f === "md" ? "text/markdown" : "text/plain");
+  flushEdit(); exportNote(find(current), b.dataset.f);
 });
+function exportNote(n, f) {
+  if (!n) return; const t = plainOf(n);
+  if (t == null) return toast("先解锁这篇");
+  const name = titleOf(t).slice(0, 30).replace(/[\\/:*?"<>|]/g, " ") + "." + f;
+  if (f === "html") download(name, '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(titleOf(t)) + '</title><style>body{max-width:720px;margin:40px auto;padding:0 20px;font:18px/1.85 "Songti SC","SimSun",serif;white-space:pre-wrap;color:#222}a{color:#B8860B}</style></head><body>' + linkify(t) + "</body></html>", "text/html");
+  else download(name, t, f === "md" ? "text/markdown" : "text/plain");
+}
+function copyNote(n) { if (!n) return; flushEdit(); const t = plainOf(n); if (t == null) return toast("先解锁这篇"); copyText(t); }
+function togglePin(n) { if (!n) return; flushEdit(); n.p = !n.p; n.m = Date.now(); dirty = true; refresh(); next(150); toast(n.p ? "已置顶" : "已取消置顶"); }
+function delNote(n) {
+  if (!n) return;
+  if (!confirm("删除「" + listTitle(n).slice(0, 20) + "」？所有设备上都会删除。")) return;
+  data.dels[n.id] = Date.now(); data.notes = data.notes.filter(x => x.id !== n.id); opened.delete(n.id);
+  if (current === n.id) { pendingEdit = false; select(null); } else { lastListSig = ""; refresh(); }
+  dirty = true; next(150);
+}
+
+// ================= 弹窗 =================
+function ask(title, desc, fields, okText) {
+  return new Promise(res => {
+    const M = $("modal"), B = $("mbox");
+    B.innerHTML = "<h2>" + esc(title) + "</h2>" + (desc ? "<p>" + desc + "</p>" : "") +
+      fields.map((f, i) => '<label>' + esc(f.label) + '</label><input id="mf' + i + '" type="' + (f.type || "text") + '" value="' + esc(f.value || "") + '" placeholder="' + esc(f.ph || "") + '" autocomplete="off" spellcheck="false">').join("") +
+      '<div id="mmsg" style="color:var(--danger);font-size:12.5px;min-height:18px;margin-top:8px"></div><div class="row2"><button class="sec" id="mno">取消</button><button class="pri" id="mok">' + esc(okText || "确定") + "</button></div>";
+    M.style.display = "flex";
+    const done = v => { M.style.display = "none"; document.removeEventListener("keydown", key); res(v); };
+    const ok = () => { const v = fields.map((f, i) => $("mf" + i).value); const err = fields.check && fields.check(v); if (err) { $("mmsg").textContent = err; return; } done(v); };
+    const key = e => { if (e.key === "Escape") done(null); if (e.key === "Enter") ok(); };
+    document.addEventListener("keydown", key);
+    $("mok").onclick = ok; $("mno").onclick = () => done(null);
+    M.onclick = e => { if (e.target === M) done(null); };
+    setTimeout(() => { const f = $("mf0"); if (f) f.focus(); }, 30);
+  });
+}
+
+// ================= 单篇加密 / 移除加密 =================
+async function lockNote(n) {
+  if (!n) return; flushEdit();
+  if (isLocked(n.t)) return unlockForever(n);
+  const fields = [{label: "这篇的密码", type: "password"}, {label: "再输一次", type: "password"}, {label: "列表里显示的标题（别人能看到）", value: "加密记录"}];
+  fields.check = v => !v[0] ? "密码不能为空" : v[0] !== v[1] ? "两次密码不一样" : "";
+  const v = await ask("加密这篇", "加密后要输入密码才能看，手机上也一样。忘了密码就找不回来。", fields, "加密");
+  if (!v) return;
+  const plain = n.t, ct = await lockText(plain, v[0], v[2].trim() || "加密记录");
+  n.t = ct; n.u = n.m = Date.now();
+  const r = await unlockText(ct, v[0]);
+  opened.set(n.id, {pw: v[0], plain, salt: r.salt, hint: lockHint(ct), ct});
+  dirty = true; lastListSig = ""; refresh(); next(150); toast("已加密");
+}
+async function unlockForever(n) {
+  const t = plainOf(n);
+  if (t == null) { toast("先解锁这篇"); if (current !== n.id) select(n.id); return; }
+  if (!confirm("移除「" + lockHint(n.t) + "」的密码？之后所有设备上都能直接看到内容。")) return;
+  n.t = t; n.u = n.m = Date.now(); opened.delete(n.id);
+  dirty = true; lastListSig = ""; if (current === n.id) select(n.id); else refresh(); next(150); toast("已移除加密");
+}
+$("lockBtn").onclick = () => lockNote(find(current));
+$("lockGo").onclick = tryUnlock;
+$("lockPw").onkeydown = e => { if (e.key === "Enter") tryUnlock(); };
+
+// ================= 右键菜单 =================
+function ctxShow(e, items) {
+  const C = $("ctx"); C.innerHTML = "";
+  for (const it of items) {
+    if (it === "-") { C.append(document.createElement("hr")); continue; }
+    const b = document.createElement("button");
+    b.innerHTML = esc(it[0]) + (it[2] ? "<kbd>" + esc(it[2]) + "</kbd>" : "");
+    if (it[3]) b.className = it[3];
+    if (!it[1]) b.disabled = true;
+    else b.onmousedown = ev => ev.preventDefault();
+    b.onclick = () => { ctxHide(); it[1](); };
+    C.append(b);
+  }
+  C.style.display = "block";
+  const w = C.offsetWidth, h = C.offsetHeight;
+  C.style.left = Math.min(e.clientX, innerWidth - w - 6) + "px";
+  C.style.top = Math.min(e.clientY, innerHeight - h - 6) + "px";
+}
+function ctxHide() { $("ctx").style.display = "none"; }
+document.addEventListener("mousedown", e => { if (!e.target.closest("#ctx")) ctxHide(); });
+window.addEventListener("blur", ctxHide);
+$("scroll").addEventListener("scroll", ctxHide);
+
+function ctxList(n, e) {
+  const lk = isLocked(n.t), open = plainOf(n) != null;
+  ctxShow(e, [
+    ["打开", () => select(n.id)],
+    ["复制全文", open ? () => copyNote(n) : null],
+    [n.p ? "取消置顶" : "置顶", () => togglePin(n)],
+    "-",
+    [lk ? "移除加密" : "加密这篇…", () => lockNote(n)],
+    "-",
+    ["导出 Markdown", open ? () => exportNote(n, "md") : null],
+    ["导出纯文本", open ? () => exportNote(n, "txt") : null],
+    "-",
+    ["删除", () => delNote(n), "", "danger"]
+  ]);
+}
+function insertAtCursor(t) { const ed = $("ed"); ed.focus(); document.execCommand("insertText", false, t); }
+$("ed").addEventListener("contextmenu", e => {
+  if (e.shiftKey) return; // Shift + 右键 = 浏览器原生菜单（拼写检查等）
+  e.preventDefault();
+  const ed = $("ed"), sel = ed.value.slice(ed.selectionStart, ed.selectionEnd), n = find(current);
+  const d = new Date(), stamp = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  ctxShow(e, [
+    ["剪切", sel ? () => { copySilently(sel); insertAtCursor(""); } : null, "Ctrl+X"],
+    ["复制", sel ? () => { copySilently(sel); toast("已复制"); } : null, "Ctrl+C"],
+    ["粘贴", () => navigator.clipboard.readText().then(insertAtCursor).catch(() => toast("浏览器没允许读取剪贴板，请用 Ctrl+V")), "Ctrl+V"],
+    ["全选", () => { ed.focus(); ed.select(); }, "Ctrl+A"],
+    "-",
+    ["插入当前时间", () => insertAtCursor(stamp)],
+    ["插入分隔线", () => insertAtCursor("\n——————\n")],
+    "-",
+    ["复制全文", n ? () => copyNote(n) : null],
+    ["阅读模式", n ? () => { flushEdit(); setReading(true); } : null, "Ctrl+E"],
+    [n && isLocked(n.t) ? "移除加密" : "加密这篇…", n ? () => lockNote(n) : null],
+    ["导出 Markdown", n ? () => exportNote(n, "md") : null],
+    "-",
+    ["删除这篇", n ? () => delNote(n) : null, "", "danger"]
+  ]);
+});
+$("view").addEventListener("contextmenu", e => {
+  if (e.shiftKey || e.target.closest("a")) return;
+  e.preventDefault();
+  const sel = String(getSelection()), n = find(current);
+  ctxShow(e, [
+    ["复制所选", sel ? () => { copySilently(sel); toast("已复制"); } : null, "Ctrl+C"],
+    ["复制全文", n ? () => copyNote(n) : null],
+    ["编辑", () => setReading(false), "Ctrl+E"],
+    "-",
+    [n && isLocked(n.t) ? "移除加密" : "加密这篇…", n ? () => lockNote(n) : null],
+    ["导出 Markdown", n ? () => exportNote(n, "md") : null],
+    ["导出网页", n ? () => exportNote(n, "html") : null]
+  ]);
+});
+$("list").addEventListener("contextmenu", e => {
+  if (e.target.closest(".item")) return;
+  e.preventDefault();
+  ctxShow(e, [["新建", newNote, "Ctrl+N"], ["立即同步", () => { etag = null; sync(); }, "Ctrl+S"], ["导出全部", () => $("exportAll").click()]]);
+});
+function copySilently(t) { navigator.clipboard.writeText(t).catch(() => document.execCommand("copy")); }
 $("exportAll").onclick = () => {
   const s = [...data.notes].sort((a, b) => b.c - a.c).map(n => "==== " + full(n.c) + (n.p ? " [置顶]" : "") + " ====\n" + n.t + "\n").join("\n");
   download("速记备份_" + full(Date.now()).replace(/[- :]/g, "") + ".txt", s, "text/plain");
@@ -541,15 +886,21 @@ for (const s of ["themeSeg", "fontSeg", "widthSeg"]) $(s).querySelectorAll("butt
   const k = {themeSeg: "theme", fontSeg: "font", widthSeg: "width"}[s];
   prefs[k] = k === "width" ? +b.dataset.v : b.dataset.v; applyPrefs();
 });
-$("lock").onclick = () => { flushEdit(); if (dirty) sync(); pass = null; keyCache = {}; data = {notes: [], dels: {}}; clearTimeout(timer); sessionStorage.removeItem("qn_pass"); localStorage.removeItem("qn_pass"); select(null); status("已锁定"); showSetup("已锁定"); };
-$("logout").onclick = () => { if (!confirm("清除这台电脑上保存的令牌、口令和缓存？GitHub 上的记录不受影响。")) return; localStorage.clear(); sessionStorage.clear(); location.reload(); };
+$("lock").onclick = async () => {
+  flushEdit(); if (dirty) await sync();
+  pass = null; keyCache = {}; opened.clear(); data = {notes: [], dels: {}}; clearTimeout(timer);
+  sessionStorage.clear(); localStorage.removeItem("qn_pass"); localStorage.removeItem("qn_box");
+  if (localStorage.getItem("qn_acct")) localStorage.removeItem("qn_cfg");
+  select(null); status("已锁定"); showLogin("已锁定");
+};
+$("logout").onclick = () => { if (!confirm("清除这台电脑上保存的令牌、口令和缓存？GitHub 上的记录和登录账户不受影响。")) return; const ui = localStorage.getItem("qn_ui"); localStorage.clear(); sessionStorage.clear(); if (ui) localStorage.setItem("qn_ui", ui); location.reload(); };
 document.querySelectorAll(".menu > button").forEach(b => b.onclick = e => { e.stopPropagation(); const m = b.parentElement, o = m.classList.contains("open"); document.querySelectorAll(".menu").forEach(x => x.classList.remove("open")); if (!o) m.classList.add("open"); });
 document.addEventListener("click", e => { if (!e.target.closest(".pop")) document.querySelectorAll(".menu").forEach(x => x.classList.remove("open")); });
 $("scroll").addEventListener("scroll", () => $("bar").classList.toggle("scrolled", $("scroll").scrollTop > 4));
 document.addEventListener("keydown", e => {
   const c = e.ctrlKey || e.metaKey;
-  if (e.key === "Escape") document.querySelectorAll(".menu").forEach(x => x.classList.remove("open"));
-  if (!c || !pass) return;
+  if (e.key === "Escape") { document.querySelectorAll(".menu").forEach(x => x.classList.remove("open")); ctxHide(); }
+  if (!c || !pass || $("modal").style.display === "flex") return;
   const k = e.key.toLowerCase();
   if (k === "n") { e.preventDefault(); newNote(); }
   else if (k === "k" || (k === "f" && e.shiftKey)) { e.preventDefault(); $("app").classList.remove("focus"); if (window.innerWidth <= 760) select(null); $("search").focus(); $("search").select(); }
@@ -573,7 +924,7 @@ window.addEventListener("resize", grow);
   try { cfg = JSON.parse(localStorage.getItem("qn_cfg") || sessionStorage.getItem("qn_cfg") || "null"); } catch (e) {}
   pass = localStorage.getItem("qn_pass") || sessionStorage.getItem("qn_pass");
   refresh();
-  if (!cfg || !pass) return showSetup();
+  if (!cfg || !pass) return cfg && !localStorage.getItem("qn_acct") ? showSetup() : showLogin();
   const cached = localStorage.getItem("qn_box");
   if (cached) { try { const box = JSON.parse(cached); salt = unb64(box.salt); data = await openBox(box); } catch (e) {} }
   refresh();
