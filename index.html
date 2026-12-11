@@ -167,7 +167,13 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
 .hbtn{background:var(--btn);padding:6px 12px;border-radius:8px;font-size:13px;white-space:nowrap}
 .hint{color:var(--sub);font-size:13px}
 
-.item.hid{opacity:.55}
+.item.hid{opacity:.6}
+.item.hid.on{opacity:1;background:#1F2C47}
+[data-theme=dark] .item.hid.on{background:#263A60}
+.item.hid.on .tt{color:#EEF2FA}.item.hid.on .pv{color:#C3CCDD}.item.hid.on .tm{color:#93A0B8}
+.item.dropB{box-shadow:inset 0 2px 0 var(--acc)}.item.dropA{box-shadow:inset 0 -2px 0 var(--acc)}
+.item.drag{opacity:.35}
+#hidOut{color:#fff;background:#1F2C47;border:0;border-radius:12px;font-size:12px;padding:3px 10px;cursor:pointer;margin:0 4px}
 #toast button{background:none;border:0;color:var(--acc);font:inherit;font-weight:600;margin-left:12px;cursor:pointer;padding:0}
 #shield{position:fixed;inset:0;z-index:80;background:var(--bg);display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--sub);user-select:none}
 #shield b{font-size:22px;color:var(--text2);font-weight:500;letter-spacing:4px}
@@ -252,6 +258,8 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
         <div class="seg" id="themeSeg"><button data-v="auto">自动</button><button data-v="light">浅色</button><button data-v="dark">深色</button></div>
         <div class="seg" id="fontSeg"><button data-v="serif">细宋</button><button data-v="sans">黑体</button></div>
         <div class="seg" id="widthSeg"><button data-v="620">窄</button><button data-v="700">中</button><button data-v="860">宽</button></div>
+        <div class="group" style="padding:4px 8px">排序</div>
+        <div class="seg" id="sortSeg"><button data-v="o">手动拖动</button><button data-v="u">修改时间</button><button data-v="c">创建时间</button></div>
         <hr>
         <button id="allHist">历史版本 / 找回删除的篇…</button>
         <button id="acctBtn">设置登录账户…</button>
@@ -276,6 +284,7 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
       <button class="ico" id="fsDown" title="字号减小">A−</button>
       <button class="ico" id="fsUp" title="字号增大">A+</button>
       <button class="ico" id="modeBtn" title="阅读 / 编辑（Ctrl+E）">👁</button>
+      <button id="hidOut" title="从暗格取出这篇" style="display:none">暗格 · 取出</button>
       <button class="ico" id="pinBtn" title="置顶">📌</button>
       <button id="todoBtn" title="待办（Ctrl+Enter）：当前行变成 ☐ 待办，阅读模式下点 ☐ 打勾" style="color:var(--text2);font-size:15px">☐</button>
       <button id="copyBtn" title="复制全文" style="color:var(--text2);font-size:13px">复制</button>
@@ -653,13 +662,30 @@ function drawKbar(live) {
   for (const k of used) mk(k, KN[k] + " " + live.filter(n => n.k === k).length);
 }
 function setColor(n, k) { if (k) n.k = k; else delete n.k; n.m = Date.now(); dirty = true; lastListSig = ""; refresh(); meta(); saveLocal(); next(150); }
+// 排序：o = 手动位置（拖过才有，没拖过按创建时间），越小越靠前；置顶永远在前
+const okey = n => n.o != null ? n.o : -n.c;
+function cmpNotes(a, b) {
+  if (a.p !== b.p) return a.p ? -1 : 1;
+  const m = prefs.sort || "u";
+  return m === "o" ? okey(a) - okey(b) : m === "c" ? b.c - a.c : b.u - a.u;
+}
+let dragId = null;
+function dropOn(t, after) {
+  const n = find(dragId); dragId = null;
+  if (!n || n.id === t.id) return;
+  const grp = data.notes.filter(x => vis(x) && !!x.p === !!t.p && x.id !== n.id).sort(cmpNotes);
+  const i = grp.indexOf(t), nb = after ? grp[i + 1] : grp[i - 1];
+  const a = okey(t), b2 = nb ? okey(nb) : (after ? a + 864e5 : a - 864e5);
+  n.o = (a + b2) / 2; n.m = Date.now(); if (!!n.p !== !!t.p) n.p = t.p;
+  dirty = true; lastListSig = ""; refresh(); saveLocal(); next(150);
+}
 function refresh() {
   const live = data.notes.filter(vis);
   drawKbar(live); hidLabel();
   $("count").textContent = live.length ? live.length + " 篇" : "";
   const q = $("search").value.trim().toLowerCase();
-  const arr = [...live].sort((a, b) => b.u - a.u).filter(n => !kFilter || n.k === kFilter).filter(n => !q || (isLocked(n.t) ? (plainOf(n) || lockHint(n.t)) : n.t).toLowerCase().includes(q));
-  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "") + (n.lo ? "l" : "") + (n.k || "") + (n.h ? "h" : "")).join(",") + "|" + kFilter + showH;
+  const arr = [...live].sort(cmpNotes).filter(n => !kFilter || n.k === kFilter).filter(n => !q || (isLocked(n.t) ? (plainOf(n) || lockHint(n.t)) : n.t).toLowerCase().includes(q));
+  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "") + (n.lo ? "l" : "") + (n.k || "") + (n.h ? "h" : "") + "@" + (n.o || "")).join(",") + "|" + kFilter + showH + (prefs.sort || "u");
   if (sig !== lastListSig) {
     lastListSig = sig;
     const L = $("list"); L.innerHTML = "";
@@ -674,6 +700,14 @@ function refresh() {
       if (q && !lk && !titleOf(n.t).toLowerCase().includes(q)) { const i = n.t.toLowerCase().indexOf(q); pv = n.t.slice(Math.max(0, i - 20), i + 100).replace(/\s+/g, " "); }
       d.innerHTML = '<div class="tt">' + (lk ? '<span class="lk">' + (pt != null ? "🔓" : "🔒") + "</span>" : "") + hl(listTitle(n), q) + '</div>' + (pv ? '<div class="pv">' + hl(pv, lk ? "" : q) + '</div>' : "") + '<div class="tm">' + pv0 + when(n.u) + (lk ? "" : " · " + (ckCount(n.t) || n.t.length + " 字")) + "</div>";
       d.onclick = () => select(n.id);
+      if ((prefs.sort || "u") === "o" && !q) {
+        d.draggable = true;
+        d.ondragstart = e => { dragId = n.id; d.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); };
+        d.ondragend = () => { d.classList.remove("drag"); L.querySelectorAll(".dropA,.dropB").forEach(x => x.classList.remove("dropA", "dropB")); };
+        d.ondragover = e => { if (dragId == null || dragId === n.id) return; e.preventDefault(); const r = d.getBoundingClientRect(), af = e.clientY > r.top + r.height / 2; d.classList.toggle("dropA", af); d.classList.toggle("dropB", !af); };
+        d.ondragleave = () => d.classList.remove("dropA", "dropB");
+        d.ondrop = e => { e.preventDefault(); const af = d.classList.contains("dropA"); d.classList.remove("dropA", "dropB"); dropOn(n, af); };
+      }
       d.oncontextmenu = e => { e.preventDefault(); ctxList(n, e); };
       L.append(d);
     };
@@ -682,6 +716,7 @@ function refresh() {
     if (!arr.length) L.insertAdjacentHTML("beforeend", '<div class="group" style="text-align:center;padding-top:30px">' + (live.length ? "没有匹配的记录" : "还没有记录") + "</div>");
   }
   syncCurrent();
+  const cn = find(current); $("hidOut").style.display = cn && cn.h ? "" : "none";
 }
 
 // ================= 编辑区 =================
@@ -857,7 +892,7 @@ function applyPrefs() {
   r.setProperty("--measure", (prefs.width || 700) + "px");
   r.setProperty("--font", prefs.font === "sans" ? "var(--sans)" : "var(--serif)");
   r.setProperty("--fw", prefs.font === "sans" ? "400" : "300");
-  for (const [seg, v] of [["themeSeg", th], ["fontSeg", prefs.font || "serif"], ["widthSeg", String(prefs.width || 700)]])
+  for (const [seg, v] of [["themeSeg", th], ["fontSeg", prefs.font || "serif"], ["widthSeg", String(prefs.width || 700)], ["sortSeg", prefs.sort || "u"]])
     $(seg).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   localStorage.setItem("qn_ui", JSON.stringify(prefs));
   grow();
@@ -1161,6 +1196,7 @@ function openTrash() {
   draw();
 }
 $("trashBtn").onclick = openTrash;
+$("hidOut").onclick = () => setHidden(find(current), false);
 $("hidBtn").onclick = e => { e.stopPropagation(); setShowH(!showH); };
 $("shieldBtn").onclick = e => { e.stopPropagation(); shield(true); };
 $("shield").ondblclick = () => shield(false);
@@ -1412,10 +1448,11 @@ $("exportAll").onclick = () => {
   download("速记备份_" + full(Date.now()).replace(/[- :]/g, "") + ".txt", s, "text/plain");
 };
 $("shortcuts").onclick = () => alert("Ctrl + N　新建\nCtrl + K　搜索\nCtrl + E　阅读 / 编辑\nCtrl + \\　专注模式（隐藏列表）\nCtrl + S　立即同步\nCtrl + Enter　本行变成待办 ☐\nCtrl + Shift + H　显示 / 收起暗格\nCtrl + Shift + L　防窥模式（投屏时整屏盖住）\nCtrl + ↑ / ↓　上一篇 / 下一篇\nEsc　　　关闭菜单 / 清空搜索");
-for (const s of ["themeSeg", "fontSeg", "widthSeg"]) $(s).querySelectorAll("button").forEach(b => b.onclick = e => {
+for (const s of ["themeSeg", "fontSeg", "widthSeg", "sortSeg"]) $(s).querySelectorAll("button").forEach(b => b.onclick = e => {
   e.stopPropagation();
-  const k = {themeSeg: "theme", fontSeg: "font", widthSeg: "width"}[s];
+  const k = {themeSeg: "theme", fontSeg: "font", widthSeg: "width", sortSeg: "sort"}[s];
   prefs[k] = k === "width" ? +b.dataset.v : b.dataset.v; applyPrefs();
+  if (k === "sort") { lastListSig = ""; refresh(); if (b.dataset.v === "o") toast("按住一篇上下拖动就能排"); }
 });
 $("lock").onclick = async () => {
   flushEdit(); if (dirty) await sync();
@@ -1442,7 +1479,7 @@ document.addEventListener("keydown", e => {
   else if (k === "\\") { e.preventDefault(); $("app").classList.toggle("focus"); }
   else if (k === "s") { e.preventDefault(); flushEdit(); etag = null; sync(); }
   else if (k === "arrowup" || k === "arrowdown") {
-    const items = data.notes.filter(vis).sort((a, b) => (a.p !== b.p) ? (a.p ? -1 : 1) : b.u - a.u);
+    const items = data.notes.filter(vis).sort(cmpNotes);
     const i = items.findIndex(n => n.id === current), j = k === "arrowup" ? i - 1 : i + 1;
     if (items[j]) { e.preventDefault(); select(items[j].id); }
   }
