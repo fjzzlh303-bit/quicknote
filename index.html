@@ -167,6 +167,10 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
 .hbtn{background:var(--btn);padding:6px 12px;border-radius:8px;font-size:13px;white-space:nowrap}
 .hint{color:var(--sub);font-size:13px}
 
+.item.hid{opacity:.55}
+#toast button{background:none;border:0;color:var(--acc);font:inherit;font-weight:600;margin-left:12px;cursor:pointer;padding:0}
+#shield{position:fixed;inset:0;z-index:80;background:var(--bg);display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--sub);user-select:none}
+#shield b{font-size:22px;color:var(--text2);font-weight:500;letter-spacing:4px}
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:13px;display:none;z-index:60}
 
 /* 窄屏：单栏 */
@@ -255,6 +259,8 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
         <button id="shortcuts">快捷键</button>
         <hr>
         <button id="trashBtn">回收站…</button>
+        <button id="hidBtn" style="display:none"></button>
+        <button id="shieldBtn">防窥模式（Ctrl+Shift+L）</button>
         <button id="idleBtn">闲置自动锁定：15 分钟</button>
         <button id="lock">锁定（回到登录页）</button>
         <button id="logout" class="danger">退出并清除本机信息</button>
@@ -297,6 +303,7 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
   </main>
 </div>
 <div id="toast"></div>
+<div id="shield" title="双击恢复"><b>速记</b><small>防窥中 · 双击或 Ctrl+Shift+L 恢复</small></div>
 
 <script>
 "use strict";
@@ -312,7 +319,28 @@ let cfg = null, pass = null, data = {notes: [], dels: {}}, salt = null, etag = n
 let keyCache = {}, current = null, reading = false, draftId = null;
 let syncing = false, again = false, dirty = false, timer = null, errStreak = 0, lastListSig = "";
 
-function toast(m) { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 1600); }
+function toast(m, act, fn, ms) {
+  const t = $("toast"); t.textContent = m;
+  if (act) { const b = document.createElement("button"); b.textContent = act; b.onclick = () => { t.style.display = "none"; fn(); }; t.append(b); }
+  t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", ms || 1600);
+}
+// ================= 暗格：不加密，只是从所有地方藏起来；标记 h 会同步 =================
+let showH = false;
+const vis = n => !n.tr && (!n.h || showH);
+function hidCount() { return data.notes.filter(n => n.h && !n.tr).length; }
+function hidLabel() { const k = hidCount(), b = $("hidBtn"); if (!b) return; b.style.display = k ? "" : "none"; b.textContent = "暗格：" + k + " 篇 · " + (showH ? "收起" : "显示") + "（Ctrl+Shift+H）"; }
+function setShowH(v, quiet) { if (showH === v) return; showH = v; if (!v && current != null) { const n = find(current); if (n && n.h) select(null); } lastListSig = ""; refresh(); if (!quiet) toast(v ? "已显示暗格笔记 · 切走窗口会自动收起" : "暗格已收起"); }
+function setHidden(n, v) {
+  if (!n) return; flushEdit();
+  if (v && +localStorage.getItem("qn_last") === n.id) localStorage.removeItem("qn_last");
+  if (v) n.h = 1; else delete n.h;
+  n.m = Date.now(); dirty = true; saveLocal();
+  if (v && !showH && current === n.id) select(null); else { lastListSig = ""; refresh(); }
+  next(150);
+  if (v) toast("已收进暗格", "撤销", () => setHidden(n, false), 5000); else toast("已从暗格取出");
+}
+// 防窥：整屏盖住，适合开会投屏
+function shield(on) { $("shield").style.display = on ? "flex" : "none"; if (on) { flushEdit(); setShowH(false, true); document.querySelectorAll(".menu").forEach(x => x.classList.remove("open")); ctxHide(); closeHist(); if (document.activeElement) document.activeElement.blur(); } }
 function when(ms) {
   const d = new Date(ms), now = new Date(), hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
   if (d.toDateString() === now.toDateString()) return "今天 " + hm;
@@ -626,22 +654,22 @@ function drawKbar(live) {
 }
 function setColor(n, k) { if (k) n.k = k; else delete n.k; n.m = Date.now(); dirty = true; lastListSig = ""; refresh(); meta(); saveLocal(); next(150); }
 function refresh() {
-  const live = data.notes.filter(n => !n.tr);
-  drawKbar(live);
+  const live = data.notes.filter(vis);
+  drawKbar(live); hidLabel();
   $("count").textContent = live.length ? live.length + " 篇" : "";
   const q = $("search").value.trim().toLowerCase();
   const arr = [...live].sort((a, b) => b.u - a.u).filter(n => !kFilter || n.k === kFilter).filter(n => !q || (isLocked(n.t) ? (plainOf(n) || lockHint(n.t)) : n.t).toLowerCase().includes(q));
-  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "") + (n.lo ? "l" : "") + (n.k || "")).join(",") + "|" + kFilter;
+  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "") + (n.lo ? "l" : "") + (n.k || "") + (n.h ? "h" : "")).join(",") + "|" + kFilter + showH;
   if (sig !== lastListSig) {
     lastListSig = sig;
     const L = $("list"); L.innerHTML = "";
     const pins = arr.filter(n => n.p), rest = arr.filter(n => !n.p);
     const add = n => {
       const d = document.createElement("div");
-      d.className = "item" + (n.id === current ? " on" : "");
+      d.className = "item" + (n.id === current ? " on" : "") + (n.h ? " hid" : "");
       if (n.k) { d.dataset.k = n.k; d.style.setProperty("--kc", KC[n.k]); }
       const lk = isLocked(n.t), pt = plainOf(n);
-      const pv0 = n.lo ? "💻 仅本机 · " : "";
+      const pv0 = (n.h ? "暗格 · " : "") + (n.lo ? "💻 仅本机 · " : "");
       let pv = lk ? (pt != null ? "已解锁 · 离开这篇自动锁上" : "已加密 · 点开输入密码") : previewOf(n.t);
       if (q && !lk && !titleOf(n.t).toLowerCase().includes(q)) { const i = n.t.toLowerCase().indexOf(q); pv = n.t.slice(Math.max(0, i - 20), i + 100).replace(/\s+/g, " "); }
       d.innerHTML = '<div class="tt">' + (lk ? '<span class="lk">' + (pt != null ? "🔓" : "🔒") + "</span>" : "") + hl(listTitle(n), q) + '</div>' + (pv ? '<div class="pv">' + hl(pv, lk ? "" : q) + '</div>' : "") + '<div class="tm">' + pv0 + when(n.u) + (lk ? "" : " · " + (ckCount(n.t) || n.t.length + " 字")) + "</div>";
@@ -651,7 +679,7 @@ function refresh() {
     };
     if (pins.length) { L.insertAdjacentHTML("beforeend", '<div class="group">📌 置顶</div>'); pins.forEach(add); if (rest.length) L.insertAdjacentHTML("beforeend", '<div class="group">全部</div>'); }
     rest.forEach(add);
-    if (!arr.length) L.insertAdjacentHTML("beforeend", '<div class="group" style="text-align:center;padding-top:30px">' + (data.notes.length ? "没有匹配的记录" : "还没有记录") + "</div>");
+    if (!arr.length) L.insertAdjacentHTML("beforeend", '<div class="group" style="text-align:center;padding-top:30px">' + (live.length ? "没有匹配的记录" : "还没有记录") + "</div>");
   }
   syncCurrent();
 }
@@ -661,6 +689,7 @@ function syncCurrent() {
   if (current == null) return;
   const n = find(current);
   if (!n || n.tr) { if (current !== draftId || (n && n.tr)) { toast("这篇已在别的设备上删除"); select(null); } return; }
+  if (n.h && !showH) { select(null); return; }
   // 远端有更新且本机没有未提交的输入时，直接换成新内容（保持光标位置）
   if (isLocked(n.t)) {
     const o = opened.get(n.id);
@@ -697,7 +726,7 @@ function select(id, isNew) {
   $("empty").style.display = has ? "none" : "flex";
   $("page").style.display = has ? "block" : "none";
   $("app").classList.toggle("reading", has);
-  if (!has) { lastListSig = ""; refresh(); return; }
+  if (!has) { $("meta").textContent = ""; lastListSig = ""; refresh(); return; }
   const n = find(id);
   $("lockPane").style.display = "none";
   if (n && isLocked(n.t) && plainOf(n) == null) { $("ed").value = ""; showLockPane(n); lastListSig = ""; refresh(); return; }
@@ -706,7 +735,7 @@ function select(id, isNew) {
   lastListSig = ""; refresh(); grow();
   $("scroll").scrollTop = 0;
   if (!reading) { $("ed").focus(); if (!isNew) $("ed").setSelectionRange(0, 0); }
-  try { localStorage.setItem("qn_last", id); } catch (e) {}
+  try { if (n && n.h) localStorage.removeItem("qn_last"); else localStorage.setItem("qn_last", id); } catch (e) {}
 }
 function putText(t) {
   const ed = $("ed"), pos = ed.selectionStart, end = ed.selectionEnd;
@@ -1114,7 +1143,7 @@ function openTrash() {
   $("hList").style.display = "none";
   const V = $("hView"); $("hist").style.display = "flex";
   const draw = () => {
-    const tl = data.notes.filter(n => n.tr).sort((a, b) => b.tr - a.tr);
+    const tl = data.notes.filter(n => n.tr && (!n.h || showH)).sort((a, b) => b.tr - a.tr);
     V.innerHTML = '<div style="display:flex;align-items:center;margin-bottom:12px"><p class="hint" style="margin:0;flex:1">' + (tl.length ? "共 " + tl.length + " 篇，放进回收站 30 天后彻底删除。" : "回收站是空的。") + "</p>" + (tl.length ? '<button class="hbtn" id="tEmpty">清空回收站</button>' : "") + "</div>";
     for (const n of tl) {
       const el = document.createElement("div"); el.className = "hn";
@@ -1132,6 +1161,9 @@ function openTrash() {
   draw();
 }
 $("trashBtn").onclick = openTrash;
+$("hidBtn").onclick = e => { e.stopPropagation(); setShowH(!showH); };
+$("shieldBtn").onclick = e => { e.stopPropagation(); shield(true); };
+$("shield").ondblclick = () => shield(false);
 
 // ================= 闲置自动锁定 =================
 let idleT = null;
@@ -1174,6 +1206,33 @@ function openHist(noteId) {
   $("hList").innerHTML = ""; $("hView").innerHTML = '<p class="hint">左边选一个时间点。每次同步都会留下一个版本。</p>';
   $("hist").style.display = "flex";
   loadCommits();
+  if (noteId == null) showTombs();
+}
+// v3 以后彻底删除的篇：云端留着一个删除标记，标记之前那次提交就是删除前的内容
+async function showTombs() {
+  const tombs = Object.values(rem.obj).filter(o => o.del).sort((a, b) => b.del - a.del).slice(0, 20);
+  if (!tombs.length) return;
+  const V = $("hView"), box = document.createElement("div");
+  box.innerHTML = '<p class="hint" style="margin:0 0 10px">最近彻底删除的篇（' + tombs.length + '）</p>';
+  V.append(box);
+  for (const t of tombs) {
+    const el = document.createElement("div"); el.className = "hn";
+    el.innerHTML = "<div><b>读取中…</b><small>删除于 " + full(t.del) + "</small></div>";
+    box.append(el);
+    (async () => {
+      try {
+        const p = DIR + "/" + t.id + ".enc";
+        const cs = await (await ghApi("/commits?path=" + p + "&per_page=5")).json();
+        let o = null;
+        for (const c of cs) { try { const v = await versionAt(c.sha, p); if (v.notes[0]) { o = v.notes[0]; break; } } catch (e) {} }
+        if (!o || ((o.h || o.tr) && !showH)) { el.remove(); return; }
+        el.querySelector("b").textContent = listTitle(o);
+        const r = document.createElement("button"); r.className = "hbtn"; r.textContent = "找回";
+        r.onclick = () => { delete o.tr; restore(o, false); };
+        el.append(r);
+      } catch (e) { el.querySelector("b").textContent = e.message; }
+    })();
+  }
 }
 async function loadCommits() {
   const more = $("hMore"); if (more) more.remove();
@@ -1202,7 +1261,7 @@ async function loadCommits() {
 async function showVersion(sha, d, path) {
   const V = $("hView"); V.innerHTML = '<p class="hint">解密中…</p>';
   try {
-    const old = await versionAt(sha, path);
+    let old = await versionAt(sha, path);
     V.innerHTML = "";
     if (hMode != null) {
       const o = old.notes.find(x => x.id === hMode), n = find(hMode);
@@ -1218,6 +1277,8 @@ async function showVersion(sha, d, path) {
       $("hCopy").onclick = () => restore(o, true);
     } else {
       const now = new Set(data.notes.map(x => x.id));
+      const hid = new Set(data.notes.filter(x => x.h).map(x => x.id));
+      if (!showH) old = {notes: old.notes.filter(x => !x.h && !hid.has(x.id)), dels: old.dels};
       const gone = old.notes.filter(x => !now.has(x.id)), kept = old.notes.filter(x => now.has(x.id));
       V.innerHTML = '<p class="hint" style="margin:0 0 12px">' + full(d.getTime()) + " 时共 " + old.notes.length + " 篇" + (gone.length ? "，其中 " + gone.length + " 篇现在已经删除" : "，没有被删除的篇") + "。</p>";
       for (const o of [...gone, ...kept]) {
@@ -1277,7 +1338,7 @@ function ctxShow(e, items) {
 }
 function ctxHide() { $("ctx").style.display = "none"; }
 document.addEventListener("mousedown", e => { if (!e.target.closest("#ctx")) ctxHide(); });
-window.addEventListener("blur", ctxHide);
+window.addEventListener("blur", () => { ctxHide(); if (showH) setShowH(false, true); });
 $("scroll").addEventListener("scroll", ctxHide);
 
 function ctxList(n, e) {
@@ -1290,6 +1351,7 @@ function ctxList(n, e) {
     "-",
     [lk ? "移除加密" : "加密这篇…", () => lockNote(n)],
     ...(lk && opened.has(n.id) ? [["立即锁上", () => relock(n.id)]] : []),
+    [n.h ? "从暗格取出" : "收进暗格", () => setHidden(n, !n.h)],
     [n.lo ? "恢复同步（取消仅本机）" : "仅本机，不同步…", () => toggleLocal(n)],
     ["历史版本…", () => { select(n.id); openHist(n.id); }],
     "-",
@@ -1346,10 +1408,10 @@ $("list").addEventListener("contextmenu", e => {
 });
 function copySilently(t) { navigator.clipboard.writeText(t).catch(() => document.execCommand("copy")); }
 $("exportAll").onclick = () => {
-  const s = [...data.notes].sort((a, b) => b.c - a.c).map(n => "==== " + full(n.c) + (n.p ? " [置顶]" : "") + " ====\n" + n.t + "\n").join("\n");
+  const s = [...data.notes].filter(n => !n.tr && (!n.h || showH)).sort((a, b) => b.c - a.c).map(n => "==== " + full(n.c) + (n.p ? " [置顶]" : "") + " ====\n" + n.t + "\n").join("\n");
   download("速记备份_" + full(Date.now()).replace(/[- :]/g, "") + ".txt", s, "text/plain");
 };
-$("shortcuts").onclick = () => alert("Ctrl + N　新建\nCtrl + K　搜索\nCtrl + E　阅读 / 编辑\nCtrl + \\　专注模式（隐藏列表）\nCtrl + S　立即同步\nCtrl + Enter　本行变成待办 ☐\nCtrl + ↑ / ↓　上一篇 / 下一篇\nEsc　　　关闭菜单 / 清空搜索");
+$("shortcuts").onclick = () => alert("Ctrl + N　新建\nCtrl + K　搜索\nCtrl + E　阅读 / 编辑\nCtrl + \\　专注模式（隐藏列表）\nCtrl + S　立即同步\nCtrl + Enter　本行变成待办 ☐\nCtrl + Shift + H　显示 / 收起暗格\nCtrl + Shift + L　防窥模式（投屏时整屏盖住）\nCtrl + ↑ / ↓　上一篇 / 下一篇\nEsc　　　关闭菜单 / 清空搜索");
 for (const s of ["themeSeg", "fontSeg", "widthSeg"]) $(s).querySelectorAll("button").forEach(b => b.onclick = e => {
   e.stopPropagation();
   const k = {themeSeg: "theme", fontSeg: "font", widthSeg: "width"}[s];
@@ -1357,6 +1419,7 @@ for (const s of ["themeSeg", "fontSeg", "widthSeg"]) $(s).querySelectorAll("butt
 });
 $("lock").onclick = async () => {
   flushEdit(); if (dirty) await sync();
+  showH = false; shield(false);
   pass = null; keyCache = {}; opened.clear(); data = {notes: [], dels: {}}; clearTimeout(timer);
   sessionStorage.clear(); localStorage.removeItem("qn_pass"); // 本机缓存都是密文，保留（离线改动、仅本机的篇不会因锁定而丢）
   select(null); status("已锁定"); showLogin("已锁定");
@@ -1368,6 +1431,9 @@ $("scroll").addEventListener("scroll", () => $("bar").classList.toggle("scrolled
 document.addEventListener("keydown", e => {
   const c = e.ctrlKey || e.metaKey;
   if (e.key === "Escape") { document.querySelectorAll(".menu").forEach(x => x.classList.remove("open")); ctxHide(); closeHist(); }
+  if (c && e.shiftKey && e.code === "KeyL" && pass) { e.preventDefault(); shield($("shield").style.display !== "flex"); return; }
+  if ($("shield").style.display === "flex") { e.preventDefault(); return; }
+  if (c && e.shiftKey && e.code === "KeyH" && pass) { e.preventDefault(); setShowH(!showH); return; }
   if (!c || !pass || $("modal").style.display === "flex") return;
   const k = e.key.toLowerCase();
   if (k === "n") { e.preventDefault(); newNote(); }
@@ -1376,12 +1442,12 @@ document.addEventListener("keydown", e => {
   else if (k === "\\") { e.preventDefault(); $("app").classList.toggle("focus"); }
   else if (k === "s") { e.preventDefault(); flushEdit(); etag = null; sync(); }
   else if (k === "arrowup" || k === "arrowdown") {
-    const items = data.notes.filter(n => !n.tr).sort((a, b) => (a.p !== b.p) ? (a.p ? -1 : 1) : b.u - a.u);
+    const items = data.notes.filter(vis).sort((a, b) => (a.p !== b.p) ? (a.p ? -1 : 1) : b.u - a.u);
     const i = items.findIndex(n => n.id === current), j = k === "arrowup" ? i - 1 : i + 1;
     if (items[j]) { e.preventDefault(); select(items[j].id); }
   }
 });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { flushEdit(); if (dirty) sync(true); else next(); } else if (pass) { sync(); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if (showH) setShowH(false, true); flushEdit(); if (dirty) sync(true); else next(); } else if (pass) { sync(); } });
 window.addEventListener("beforeunload", e => { flushEdit(); if (dirty) { sync(true); e.preventDefault(); e.returnValue = ""; } });
 window.addEventListener("resize", grow);
 
@@ -1399,7 +1465,7 @@ window.addEventListener("resize", grow);
   if (pend) { try { data = merge(data, await openBox(JSON.parse(pend))); dirty = true; } catch (e) {} }
   refresh();
   const last = +localStorage.getItem("qn_last");
-  if (last && find(last) && !find(last).tr && window.innerWidth > 760) { reading = true; select(last); }
+  if (last && find(last) && !find(last).tr && !find(last).h && window.innerWidth > 760) { reading = true; select(last); }
   idleReset(); sync();
 })();
 // 细宋字体：页面加载完再去取，取不到就用系统宋体，不影响打字
