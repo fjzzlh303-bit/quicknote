@@ -178,6 +178,15 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
 #toast button{background:none;border:0;color:var(--acc);font:inherit;font-weight:600;margin-left:12px;cursor:pointer;padding:0}
 #shield{position:fixed;inset:0;z-index:80;background:var(--bg);display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--sub);user-select:none}
 #shield b{font-size:22px;color:var(--text2);font-weight:500;letter-spacing:4px}
+#aiBtn{font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--acc);border:1px solid var(--acc);border-radius:6px;padding:2px 8px;margin:0 4px;background:none;cursor:pointer}
+#aiBox{position:fixed;inset:0;background:rgba(0,0,0,.28);display:none;align-items:center;justify-content:center;z-index:75}
+#aiBox .abox{width:min(640px,92vw);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 16px 48px rgba(0,0,0,.2);display:flex;flex-direction:column;gap:10px}
+#aiBox .ahead{display:flex;align-items:center;gap:10px}#aiBox .ahead b{font-size:15px}#aiBox .ahead span{flex:1;font-size:12px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#aiRes{width:100%;min-height:200px;max-height:55vh;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:12px;font:15px/1.8 inherit;background:var(--bg);color:var(--text);outline:none}
+#aiActs{display:flex;flex-wrap:wrap;gap:8px}#aiActs button{width:auto;margin:0;padding:7px 14px;border-radius:8px;font-size:13px;cursor:pointer}
+#aiActs .pri{background:var(--acc);color:#fff;border:none}#aiActs .sec{background:none;border:1px solid var(--line);color:var(--text)}
+#modal select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font-size:14px;margin-top:4px}
+.tm .aib{color:var(--acc);font-weight:600}
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:13px;display:none;z-index:60}
 
 /* 窄屏：单栏 */
@@ -263,6 +272,9 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
         <div class="seg" id="widthSeg"><button data-v="620">窄</button><button data-v="700">中</button><button data-v="860">宽</button></div>
         <div class="group" style="padding:4px 8px">排序</div>
         <div class="seg" id="sortSeg"><button data-v="o">手动拖动</button><button data-v="u">修改时间</button><button data-v="c">创建时间</button></div>
+        <div class="group" style="padding:4px 8px">AI</div>
+        <button id="aiSetBtn">AI 设置…</button>
+        <button id="aiCntBtn" style="display:none"></button>
         <hr>
         <button id="allHist">历史版本 / 找回删除的篇…</button>
         <button id="acctBtn">设置登录账户…</button>
@@ -286,6 +298,7 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
       <button class="ico" id="fsUp" title="字号增大">A+</button>
       <button class="ico" id="modeBtn" title="阅读 / 编辑（Ctrl+E）">👁</button>
       <button id="hidOut" title="从暗格取出这篇" style="display:none">暗格 · 取出</button>
+      <button id="aiBtn" title="AI（Ctrl+J）" style="display:none">AI</button>
       <button class="ico" id="pinBtn" title="置顶">📌</button>
       <button id="todoBtn" title="待办（Ctrl+Enter）：当前行变成 ☐ 待办，阅读模式下点 ☐ 打勾" style="color:var(--text2);font-size:15px">☐</button>
       <button id="copyBtn" title="复制全文" style="color:var(--text2);font-size:13px">复制</button>
@@ -313,6 +326,8 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
   </main>
 </div>
 <div id="toast"></div>
+<div id="aiBox"><div class="abox"><div class="ahead"><b id="aiTitle">AI</b><span id="aiSt"></span><button class="ico" id="aiStop" title="停止并关闭">✕</button></div>
+  <textarea id="aiRes" spellcheck="false"></textarea><div id="aiActs"></div></div></div>
 <div id="shield" title="双击恢复"><b>速记</b><small>防窥中 · 双击或 Ctrl+Shift+L 恢复</small></div>
 
 <script>
@@ -350,7 +365,7 @@ function setHidden(n, v) {
   if (v) toast("已收进暗格", "撤销", () => setHidden(n, false), 5000); else toast("已从暗格取出");
 }
 // 防窥：整屏盖住，适合开会投屏
-function shield(on) { $("shield").style.display = on ? "flex" : "none"; if (on) { flushEdit(); setShowH(false, true); document.querySelectorAll(".menu").forEach(x => x.classList.remove("open")); ctxHide(); closeHist(); if (document.activeElement) document.activeElement.blur(); } }
+function shield(on) { $("shield").style.display = on ? "flex" : "none"; if (on) { flushEdit(); setShowH(false, true); $("aiBox").style.display = "none"; document.querySelectorAll(".menu").forEach(x => x.classList.remove("open")); ctxHide(); closeHist(); if (document.activeElement) document.activeElement.blur(); } }
 function when(ms) {
   const d = new Date(ms), now = new Date(), hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
   if (d.toDateString() === now.toDateString()) return "今天 " + hm;
@@ -681,12 +696,12 @@ function dropOn(t, after) {
   dirty = true; lastListSig = ""; refresh(); saveLocal(); next(150);
 }
 function refresh() {
-  const live = data.notes.filter(vis);
+  const live = data.notes.filter(vis).filter(n => !aiFilter || aiOK(n));
   drawKbar(live); hidLabel();
   $("count").textContent = live.length ? live.length + " 篇" : "";
   const q = $("search").value.trim().toLowerCase();
   const arr = [...live].sort(cmpNotes).filter(n => !kFilter || n.k === kFilter).filter(n => !q || (isLocked(n.t) ? (plainOf(n) || lockHint(n.t)) : n.t).toLowerCase().includes(q));
-  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "") + (n.lo ? "l" : "") + (n.k || "") + (n.h ? "h" : "") + "@" + (n.o || "")).join(",") + "|" + kFilter + showH + (prefs.sort || "u");
+  const sig = q + "|" + current + "|" + arr.map(n => n.id + ":" + mod(n) + (n.p ? "p" : "") + (opened.has(n.id) ? "o" : "") + (n.lo ? "l" : "") + (n.k || "") + (n.h ? "h" : "") + (aiOK(n) ? "a" : "") + "@" + (n.o || "")).join(",") + "|" + kFilter + showH + aiFilter + (prefs.sort || "u");
   if (sig !== lastListSig) {
     lastListSig = sig;
     const L = $("list"); L.innerHTML = "";
@@ -699,7 +714,7 @@ function refresh() {
       const pv0 = (n.h ? "暗格 · " : "") + (n.lo ? "💻 仅本机 · " : "");
       let pv = lk ? (pt != null ? "已解锁 · 离开这篇自动锁上" : "已加密 · 点开输入密码") : previewOf(n.t);
       if (q && !lk && !titleOf(n.t).toLowerCase().includes(q)) { const i = n.t.toLowerCase().indexOf(q); pv = n.t.slice(Math.max(0, i - 20), i + 100).replace(/\s+/g, " "); }
-      d.innerHTML = '<div class="tt">' + (lk ? '<span class="lk">' + (pt != null ? "🔓" : "🔒") + "</span>" : "") + hl(listTitle(n), q) + '</div>' + (pv ? '<div class="pv">' + hl(pv, lk ? "" : q) + '</div>' : "") + '<div class="tm">' + pv0 + when(n.u) + (lk ? "" : " · " + (ckCount(n.t) || n.t.length + " 字")) + "</div>";
+      d.innerHTML = '<div class="tt">' + (lk ? '<span class="lk">' + (pt != null ? "🔓" : "🔒") + "</span>" : "") + hl(listTitle(n), q) + '</div>' + (pv ? '<div class="pv">' + hl(pv, lk ? "" : q) + '</div>' : "") + '<div class="tm">' + (aiOK(n) ? '<span class="aib">AI</span> · ' : "") + pv0 + when(n.u) + (lk ? "" : " · " + (ckCount(n.t) || n.t.length + " 字")) + "</div>";
       d.onclick = () => select(n.id);
       if ((prefs.sort || "u") === "o" && !q) {
         d.draggable = true;
@@ -718,6 +733,7 @@ function refresh() {
   }
   syncCurrent();
   const cn = find(current); $("hidOut").style.display = cn && cn.h ? "" : "none";
+  if (typeof aiUI === "function" && $("aiBtn")) aiUI();
 }
 
 // ================= 编辑区 =================
@@ -1389,6 +1405,8 @@ function ctxList(n, e) {
     [lk ? "移除加密" : "加密这篇…", () => lockNote(n)],
     ...(lk && opened.has(n.id) ? [["立即锁上", () => relock(n.id)]] : []),
     [n.h ? "从暗格取出" : "收进暗格", () => setHidden(n, !n.h)],
+    [n.ai ? "取消 AI 可读" : "标为 AI 可读", !aiBlock(n) || n.ai ? () => setAi(n, !n.ai) : null],
+    ...(aiOn() && aiOK(n) ? [["AI…", () => { select(n.id); setTimeout(() => aiMenu(e), 30); }, "Ctrl+J"]] : []),
     [n.lo ? "恢复同步（取消仅本机）" : "仅本机，不同步…", () => toggleLocal(n)],
     ["历史版本…", () => { select(n.id); openHist(n.id); }],
     "-",
@@ -1413,6 +1431,7 @@ $("ed").addEventListener("contextmenu", e => {
     ["插入当前时间", () => insertAtCursor(stamp)],
     ["插入分隔线", () => insertAtCursor("\n——————\n")],
     ["本行变成待办 ☐", () => toggleTodoLine(), "Ctrl+Enter"],
+    ...(aiOn() && n && !aiBlock(n) ? [["AI…" + (sel ? "（对选中的字）" : ""), () => aiMenu(e), "Ctrl+J"]] : []),
     "-",
     ...(n ? [{kdots: n}] : []),
     ["复制全文", n ? () => copyNote(n) : null],
@@ -1448,7 +1467,7 @@ $("exportAll").onclick = () => {
   const s = [...data.notes].filter(n => !n.tr && (!n.h || showH)).sort((a, b) => b.c - a.c).map(n => "==== " + full(n.c) + (n.p ? " [置顶]" : "") + " ====\n" + n.t + "\n").join("\n");
   download("速记备份_" + full(Date.now()).replace(/[- :]/g, "") + ".txt", s, "text/plain");
 };
-$("shortcuts").onclick = () => alert("Ctrl + N　新建\nCtrl + K　搜索\nCtrl + E　阅读 / 编辑\nCtrl + \\　专注模式（隐藏列表）\nCtrl + S　立即同步\nCtrl + Enter　本行变成待办 ☐\nCtrl + Shift + H　显示 / 收起暗格\nCtrl + Shift + L　防窥模式（投屏时整屏盖住）\nCtrl + ↑ / ↓　上一篇 / 下一篇\nEsc　　　关闭菜单 / 清空搜索");
+$("shortcuts").onclick = () => alert("Ctrl + N　新建\nCtrl + K　搜索\nCtrl + E　阅读 / 编辑\nCtrl + \\　专注模式（隐藏列表）\nCtrl + S　立即同步\nCtrl + Enter　本行变成待办 ☐\nCtrl + J　AI（总结、润色、提取待办…）\nCtrl + Shift + H　显示 / 收起暗格\nCtrl + Shift + L　防窥模式（投屏时整屏盖住）\nCtrl + ↑ / ↓　上一篇 / 下一篇\nEsc　　　关闭菜单 / 清空搜索");
 for (const s of ["themeSeg", "fontSeg", "widthSeg", "sortSeg"]) $(s).querySelectorAll("button").forEach(b => b.onclick = e => {
   e.stopPropagation();
   const k = {themeSeg: "theme", fontSeg: "font", widthSeg: "width", sortSeg: "sort"}[s];
@@ -1457,7 +1476,7 @@ for (const s of ["themeSeg", "fontSeg", "widthSeg", "sortSeg"]) $(s).querySelect
 });
 $("lock").onclick = async () => {
   flushEdit(); if (dirty) await sync();
-  showH = false; shield(false);
+  showH = false; shield(false); aiKeyPlain = null;
   pass = null; keyCache = {}; opened.clear(); data = {notes: [], dels: {}}; clearTimeout(timer);
   sessionStorage.clear(); localStorage.removeItem("qn_pass"); // 本机缓存都是密文，保留（离线改动、仅本机的篇不会因锁定而丢）
   select(null); status("已锁定"); showLogin("已锁定");
@@ -1479,6 +1498,7 @@ document.addEventListener("keydown", e => {
   else if (k === "e") { e.preventDefault(); if (current != null) { flushEdit(); setReading(!reading); } }
   else if (k === "\\") { e.preventDefault(); $("app").classList.toggle("focus"); }
   else if (k === "s") { e.preventDefault(); flushEdit(); etag = null; sync(); }
+  else if (k === "j") { e.preventDefault(); if (current != null) { const r = $("aiBtn").getBoundingClientRect(); aiMenu(r.width ? {clientX: r.left, clientY: r.bottom + 4} : {clientX: innerWidth / 2 - 100, clientY: 80}); } }
   else if (k === "arrowup" || k === "arrowdown") {
     const items = data.notes.filter(vis).sort(cmpNotes);
     const i = items.findIndex(n => n.id === current), j = k === "arrowup" ? i - 1 : i + 1;
@@ -1488,6 +1508,209 @@ document.addEventListener("keydown", e => {
 document.addEventListener("visibilitychange", () => { if (document.hidden) { if (showH) setShowH(false, true); flushEdit(); if (dirty) sync(true); else next(); } else if (pass) { sync(); } });
 window.addEventListener("beforeunload", e => { flushEdit(); if (dirty) { sync(true); e.preventDefault(); e.returnValue = ""; } });
 window.addEventListener("resize", grow);
+
+// ================= v3.4 AI：只碰标了「AI 可读」的篇；暗格、单独加密的篇永远不给 =================
+const AI_PRESETS = {
+  qiniu: {name: "七牛云", base: "https://api.qnaigc.com/v1", model: "deepseek/deepseek-v4-flash", extra: {enable_thinking: false, thinking: {type: "disabled"}}},
+  deepseek: {name: "DeepSeek", base: "https://api.deepseek.com/v1", model: "deepseek-chat", extra: {}},
+  qwen: {name: "通义千问", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus", extra: {enable_thinking: false}},
+  ollama: {name: "本机 Ollama", base: "http://localhost:11434/v1", model: "qwen3:8b", extra: {think: false}, nokey: true},
+  custom: {name: "自定义", base: "", model: "", extra: {}}
+};
+const AI_ACTS = {
+  sum: {n: "总结", p: "用 3 到 5 句话总结下面的笔记，保留关键事实、数字和人名。", mode: "after"},
+  pol: {n: "润色", p: "润色下面的文字：更通顺、更简洁，保留原意、语气和分段，不要添加新信息。只给一个版本。", mode: "replace"},
+  cont: {n: "续写", p: "顺着下面的文字往下写一段，风格和语气保持一致，200 字以内。只输出新写的部分。", mode: "after"},
+  tr: {n: "翻译", p: "", mode: "after"},
+  todo: {n: "提取待办", p: "从下面的笔记里提取需要去做的事，每行一条，以「☐ 」开头，动词开头、简短。没有待办就只输出：（没有找到待办）", mode: "after"},
+  title: {n: "起标题", p: "给下面的笔记起一个 15 字以内的标题。只输出标题本身，不要引号。", mode: "title", whole: true},
+  color: {n: "建议颜色", p: "从「红 橙 黄 绿 蓝 紫」里选一个最适合标记这篇笔记的颜色。参考：红=紧急或重要，橙=待跟进，黄=想法和灵感，绿=已完成或生活，蓝=工作和资料，紫=个人和创作。第一行只输出一个颜色字，第二行用一句话说理由。", mode: "color", whole: true}
+};
+const AI_SYS = "你是一个笔记助手。只输出结果本身，不要前言、不要解释、不要客套，不要用代码块包起来。除非要求翻译，否则保持原文的语言。";
+let aiCfg = (() => { try { return JSON.parse(localStorage.getItem("qn_ai") || "null") || {}; } catch (e) { return {}; } })();
+let aiKeyPlain = null, aiFilter = false, aiAbort = null;
+const aiOn = () => !!aiCfg.on && !!aiCfg.base && !!aiCfg.model;
+function aiSave() { localStorage.setItem("qn_ai", JSON.stringify(aiCfg)); aiUI(); }
+function aiBlock(n) { if (!n) return "先打开一篇"; if (n.h) return "暗格里的篇不给 AI"; if (isLocked(n.t)) return "单独加密的篇不给 AI"; return ""; }
+const aiOK = n => !!n && !!n.ai && !aiBlock(n);
+function aiCount() { return data.notes.filter(n => !n.tr && aiOK(n)).length; }
+function setAi(n, v) {
+  if (!n) return; const b = aiBlock(n); if (v && b) return toast(b);
+  flushEdit(); if (v) n.ai = 1; else delete n.ai;
+  n.m = Date.now(); dirty = true; saveLocal(); lastListSig = ""; refresh(); meta(); next(150);
+  toast(v ? "这篇已对 AI 开放" : "这篇不再给 AI 读");
+}
+async function aiSealKey(k) {
+  if (!k) { delete aiCfg.key; aiKeyPlain = null; return; }
+  const s = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await keyFor(pass, s), te.encode(k)));
+  aiCfg.key = {s: b64(s), i: b64(iv), c: b64(ct)}; aiKeyPlain = k;
+}
+async function aiKey() {
+  if (aiKeyPlain != null) return aiKeyPlain;
+  if (!aiCfg.key) return "";
+  try { const o = aiCfg.key; aiKeyPlain = td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(o.i)}, await keyFor(pass, unb64(o.s)), unb64(o.c))); return aiKeyPlain; }
+  catch (e) { throw new Error("API Key 解不开了（同步口令改过？），请在 AI 设置里重新填"); }
+}
+function aiUI() {
+  const on = aiOn();
+  $("aiBtn").style.display = on && current != null ? "" : "none";
+  $("aiSetBtn").textContent = "AI 设置…" + (on ? "（已开启）" : "（未开启）");
+  const k = aiCount(); $("aiCntBtn").style.display = k || aiFilter ? "" : "none";
+  $("aiCntBtn").textContent = (aiFilter ? "✓ " : "") + "AI 可读：" + k + " 篇" + (aiFilter ? " · 点一下看全部" : " · 点一下只看这些");
+}
+async function aiCall(msgs, onDelta, signal) {
+  const key = await aiKey(), pre = AI_PRESETS[aiCfg.prov] || AI_PRESETS.custom;
+  const body = Object.assign({model: aiCfg.model, messages: msgs, stream: true, temperature: 0.4}, aiCfg.prov === "custom" ? {} : pre.extra);
+  let r;
+  try {
+    r = await fetch(aiCfg.base.replace(/\/+$/, "") + "/chat/completions", {method: "POST", signal,
+      headers: Object.assign({"Content-Type": "application/json"}, key ? {Authorization: "Bearer " + key} : {}), body: JSON.stringify(body)});
+  } catch (e) {
+    if (e.name === "AbortError") throw e;
+    throw new Error(aiCfg.prov === "ollama" ? "连不上本机 Ollama：确认它在运行，并设置 OLLAMA_ORIGINS=* 后重启" : "连不上 AI 服务：网络不通，或这家服务不允许网页直接调用");
+  }
+  if (!r.ok) { let m = ""; try { const j = await r.json(); m = (j.error && (j.error.message || j.error)) || j.message || ""; } catch (e) {} throw new Error("AI 返回 " + r.status + (r.status === 401 ? "：API Key 不对" : r.status === 429 ? "：额度用完或太频繁" : "") + (m ? " · " + String(m).slice(0, 120) : "")); }
+  let out = "";
+  if (!(r.headers.get("content-type") || "").includes("event-stream")) { const j = await r.json(); out = (j.choices && j.choices[0].message.content) || ""; onDelta(out, true); return out; }
+  const rd = r.body.getReader(); let buf = "";
+  for (;;) {
+    const {done, value} = await rd.read(); if (done) break;
+    buf += td.decode(value, {stream: true}); let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith("data:")) continue; const d = line.slice(5).trim(); if (d === "[DONE]") continue;
+      try { const j = JSON.parse(d), dl = j.choices && j.choices[0] && j.choices[0].delta; if (!dl) continue;
+        if (dl.content) { out += dl.content; onDelta(out); } else if (dl.reasoning_content && !out) onDelta("", false, true); } catch (e) {}
+    }
+  }
+  return out;
+}
+const aiClean = s => s.replace(/^```[a-z]*\n?|\n?```\s*$/g, "").trim();
+function aiMenu(e) {
+  const n = find(current);
+  if (!aiOn()) { openAiSettings(); return; }
+  const b = aiBlock(n); if (b) return toast(b);
+  const ed = $("ed"), sel = !reading && ed.selectionEnd > ed.selectionStart;
+  const tip = sel ? "（选中的 " + (ed.selectionEnd - ed.selectionStart) + " 字）" : "（整篇）";
+  ctxShow(e, [
+    ...Object.keys(AI_ACTS).map(k => [AI_ACTS[k].n + (AI_ACTS[k].whole ? "" : tip), () => aiRun(k)]),
+    "-",
+    [n && n.ai ? "取消 AI 可读" : "标为 AI 可读", () => setAi(n, !n.ai)],
+    ["AI 设置…", openAiSettings]
+  ]);
+}
+async function aiRun(act) {
+  flushEdit();
+  const n = find(current), A = AI_ACTS[act];
+  const b = aiBlock(n); if (b) return toast(b);
+  if (!n.ai) { if (!confirm("这篇还没对 AI 开放。\n开放后，用 AI 时它的内容会发给「" + (AI_PRESETS[aiCfg.prov] || {}).name + "」。现在开放并继续？")) return; setAi(n, true); }
+  const ed = $("ed"); let s0 = 0, s1 = n.t.length;
+  if (!reading && !A.whole && ed.selectionEnd > ed.selectionStart) { s0 = ed.selectionStart; s1 = ed.selectionEnd; }
+  const orig = n.t.slice(s0, s1), src = orig.slice(0, 30000), part = s1 - s0 < n.t.length;
+  let p = A.p;
+  if (act === "tr") { const zh = (src.match(/[\u4e00-\u9fff]/g) || []).length; p = zh > src.length * 0.2 ? "把下面的文字翻译成英文，只输出译文。" : "把下面的文字翻译成简体中文，只输出译文。"; }
+  const box = $("aiBox"), res = $("aiRes"), st = $("aiSt");
+  $("aiTitle").textContent = "AI · " + A.n + (part ? "（选中部分）" : "");
+  res.value = ""; res.readOnly = true; st.textContent = "正在发给 " + (AI_PRESETS[aiCfg.prov] || {}).name + " · " + aiCfg.model + " …";
+  box.style.display = "flex"; $("aiActs").innerHTML = "";
+  const ctrl = new AbortController(); aiAbort = ctrl;
+  const tStart = Date.now();
+  try {
+    const out = await aiCall([{role: "system", content: AI_SYS}, {role: "user", content: p + "\n\n————\n" + src}], (t, fin, thinking) => {
+      if (thinking) { st.textContent = "AI 在思考…"; return; }
+      res.value = t; res.scrollTop = res.scrollHeight; st.textContent = "生成中… " + t.length + " 字";
+    }, ctrl.signal);
+    if (aiAbort !== ctrl) return;
+    const txt = aiClean(out); res.value = txt; res.readOnly = false;
+    if (!txt) { st.textContent = "AI 没有返回内容，换个模型试试"; return aiButtons(act, n.id, s0, s1, orig, ""); }
+    st.textContent = "完成 · " + ((Date.now() - tStart) / 1000).toFixed(1) + " 秒 · 可以先改一改再应用";
+    aiButtons(act, n.id, s0, s1, orig, txt);
+  } catch (e) {
+    if (e.name === "AbortError") return;
+    st.textContent = e.message; aiButtons(act, n.id, s0, s1, orig, "");
+  } finally { if (aiAbort === ctrl) aiAbort = null; }
+}
+function aiApply(n, nt, msg) {
+  if (current !== n.id) select(n.id); if (reading) setReading(false);
+  const prev = n.t; setReading(false); setEdText(nt); if (reading) $("view").innerHTML = linkify(nt);
+  toast(msg || "已应用", "撤销", () => { const x = find(n.id); if (x && !aiBlock(x)) { if (current !== x.id) select(x.id); setReading(false); setEdText(prev); toast("已撤销"); } }, 6000);
+}
+function aiButtons(act, id, s0, s1, orig, txt) {
+  let n = find(id);
+  const A = $("aiActs"); A.innerHTML = "";
+  const add = (t, fn, cls) => { const b = document.createElement("button"); b.textContent = t; b.className = cls || "sec"; b.onclick = fn; A.append(b); };
+  const get = () => $("aiRes").value.trim(), close = () => { $("aiBox").style.display = "none"; };
+  const stale = () => {
+    n = find(id); if (!n || n.tr) { toast("这篇已经不在了"); return true; }
+    const b = aiBlock(n); if (b) { toast(b); return true; }
+    if (n.t.slice(s0, s1) !== orig) { const i = n.t.indexOf(orig); if (i < 0) { toast("原文已经改过，对不上了，可以用「复制」"); return true; } s0 = i; s1 = i + orig.length; }
+    return false;
+  };
+  if (txt) {
+    if (act === "color") {
+      const k = KN.indexOf(txt.trim()[0]);
+      if (k > 0) add("标成" + KN[k] + "色", () => { if (stale()) return; close(); const old = n.k || 0; setColor(n, k); toast("已标成" + KN[k] + "色", "撤销", () => { const x = find(id); if (x) setColor(x, old); }, 5000); }, "pri");
+    } else if (act === "title") {
+      add("换成这个标题", () => { if (stale()) return; close(); const t = get().split("\n")[0]; const i = n.t.indexOf("\n"); aiApply(n, i < 0 ? t + "\n" + n.t : t + n.t.slice(i), "标题已换"); }, "pri");
+      add("加在最前面", () => { if (stale()) return; close(); aiApply(n, get().split("\n")[0] + "\n" + n.t, "已加标题"); });
+    } else {
+      const rep = () => { if (stale()) return; close(); aiApply(n, n.t.slice(0, s0) + get() + n.t.slice(s1), "已替换"); };
+      const aft = () => { if (stale()) return; close(); const g = get(); aiApply(n, n.t.slice(0, s1) + (act === "cont" ? "" : "\n\n") + (act === "sum" ? "【AI 总结】\n" : "") + g + n.t.slice(s1), "已插入"); };
+      if (AI_ACTS[act].mode === "replace") { add("替换原文", rep, "pri"); add("插入到后面", aft); }
+      else { add("插入到后面", aft, "pri"); if (act !== "cont" && act !== "todo") add("替换原文", rep); }
+      add("另存一篇", () => { close(); const now = Date.now(); let nid = now; for (const x of data.notes) if (x.id >= nid) nid = x.id + 1;
+        const t = get(), src0 = find(id), body = AI_ACTS[act].n + "：" + (src0 ? titleOf(src0.t) : "") + "\n" + t;
+        data.notes.push({id: nid, c: now, u: now, m: now, t: body, p: false, ai: 1}); dirty = true; saveLocal(); select(nid); next(150); toast("已另存为新的一篇"); });
+    }
+    add("复制", () => { copySilently(get()); toast("已复制"); });
+  }
+  add("重新生成", () => aiRun(act));
+  add("放弃", close);
+}
+function openAiSettings() {
+  document.querySelectorAll(".menu").forEach(x => x.classList.remove("open"));
+  const M = $("modal"), B = $("mbox");
+  const prov = aiCfg.prov || "qiniu", P = AI_PRESETS[prov];
+  B.innerHTML = '<h2>AI 设置</h2><p>只有你标了「AI 可读」的篇才会发给 AI；暗格和单独加密的篇永远不发。API Key 用同步口令加密后只存在这台设备上，不会同步。</p>' +
+    '<label class="chk"><input type="checkbox" id="aiOnC"' + (aiCfg.on ? " checked" : "") + '>开启 AI（关掉后所有 AI 入口消失）</label>' +
+    '<label>服务商</label><select id="aiProv">' + Object.keys(AI_PRESETS).map(k => '<option value="' + k + '"' + (k === prov ? " selected" : "") + ">" + AI_PRESETS[k].name + "</option>").join("") + "</select>" +
+    '<label>接口地址</label><input id="aiBase" value="' + esc(aiCfg.base || P.base) + '" spellcheck="false" autocomplete="off">' +
+    '<label>模型</label><input id="aiModel" value="' + esc(aiCfg.model || P.model) + '" spellcheck="false" autocomplete="off">' +
+    '<label>API Key</label><input id="aiKeyI" type="password" placeholder="' + (aiCfg.key ? "已保存 · 不改就留空" : (P.nokey ? "本机 Ollama 不用填" : "sk-…")) + '" autocomplete="off">' +
+    '<div id="mmsg" style="font-size:12.5px;min-height:18px;margin-top:8px;color:var(--sub)"></div>' +
+    '<div class="row2"><button class="sec" id="aiTest">测试一下</button><button class="sec" id="mno">取消</button><button class="pri" id="mok">保存</button></div>';
+  M.style.display = "flex";
+  const msg = (t, bad) => { $("mmsg").textContent = t; $("mmsg").style.color = bad ? "var(--danger)" : "var(--sub)"; };
+  $("aiProv").onchange = () => { const q = AI_PRESETS[$("aiProv").value]; if (q.base || $("aiProv").value !== "custom") { $("aiBase").value = q.base; $("aiModel").value = q.model; } $("aiKeyI").placeholder = q.nokey ? "本机 Ollama 不用填" : (aiCfg.key ? "已保存 · 不改就留空" : "sk-…"); };
+  const collect = async () => {
+    const c = Object.assign({}, aiCfg, {on: $("aiOnC").checked, prov: $("aiProv").value, base: $("aiBase").value.trim(), model: $("aiModel").value.trim()});
+    if (!/^https?:\/\//.test(c.base)) throw new Error("接口地址要以 http(s):// 开头");
+    if (!c.model) throw new Error("填一下模型名");
+    const k = $("aiKeyI").value.trim(); return {c, k};
+  };
+  const done = () => { M.style.display = "none"; document.removeEventListener("keydown", key); };
+  const key = e => { if (e.key === "Escape") done(); };
+  document.addEventListener("keydown", key);
+  $("mno").onclick = done; M.onclick = e => { if (e.target === M) done(); };
+  $("aiTest").onclick = async () => {
+    try { const {c, k} = await collect(); const old = [aiCfg, aiKeyPlain]; aiCfg = c; if (k) aiKeyPlain = k; msg("测试中…");
+      try { const t0 = Date.now(); const out = await aiCall([{role: "user", content: "只回复两个字：可以"}], () => {}); msg("通了 · " + ((Date.now() - t0) / 1000).toFixed(1) + " 秒 · 回复：" + aiClean(out).slice(0, 20)); }
+      finally { [aiCfg, aiKeyPlain] = old; }
+    } catch (e) { msg(e.message, true); }
+  };
+  $("mok").onclick = async () => {
+    try { const {c, k} = await collect(); const provChanged = c.prov !== aiCfg.prov || c.base !== aiCfg.base; aiCfg = c;
+      if (k) await aiSealKey(k); else if (provChanged && !AI_PRESETS[c.prov].nokey && aiCfg.key && !confirm("换了服务商，还用原来的 API Key 吗？")) await aiSealKey("");
+      aiSave(); done(); toast(aiCfg.on ? "AI 已开启 · 右键一篇或 Ctrl+J 使用" : "AI 已关闭");
+    } catch (e) { msg(e.message, true); }
+  };
+}
+$("aiBtn").onclick = e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); aiMenu({clientX: r.left, clientY: r.bottom + 4}); };
+$("aiSetBtn").onclick = e => { e.stopPropagation(); openAiSettings(); };
+$("aiCntBtn").onclick = e => { e.stopPropagation(); aiFilter = !aiFilter; lastListSig = ""; refresh(); aiUI(); toast(aiFilter ? "只显示 AI 可读的篇" : "显示全部"); };
+$("aiStop").onclick = () => { if (aiAbort) aiAbort.abort(); aiAbort = null; $("aiBox").style.display = "none"; };
+$("aiBox").onclick = e => { if (e.target === $("aiBox") && !aiAbort) $("aiBox").style.display = "none"; };
 
 // ================= 启动 =================
 (async () => {
