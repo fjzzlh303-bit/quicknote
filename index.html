@@ -54,7 +54,7 @@ kbd{font:11px var(--sans);color:var(--sub);border:1px solid var(--line);border-r
 .item .pv{font-size:12.5px;color:var(--text2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px;word-break:break-all}
 .item .tm{font-size:11px;color:var(--sub);margin-top:3px}
 .item mark{background:var(--accbg);color:inherit;border-radius:2px}
-.sfoot{border-top:1px solid var(--line);padding:8px 10px 8px 16px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)}
+.sfoot{border-top:1px solid var(--line);padding:8px 8px 8px 14px;display:flex;align-items:center;gap:2px;font-size:12px;color:var(--sub)}
 #status{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status.bad{color:var(--danger)}
 .dot{width:7px;height:7px;border-radius:50%;background:#5CB85C;display:inline-block;margin-right:6px;vertical-align:1px}
@@ -173,6 +173,7 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
 .item.hid.on .tt{color:#EEF2FA}.item.hid.on .pv{color:#C3CCDD}.item.hid.on .tm{color:#93A0B8}
 .item.dropB{box-shadow:inset 0 2px 0 var(--acc)}.item.dropA{box-shadow:inset 0 -2px 0 var(--acc)}
 .item.drag{opacity:.35}
+#hidSw.on{background:#1F2C47;color:#fff;border-radius:8px}
 #hidOut{color:#fff;background:#1F2C47;border:0;border-radius:12px;font-size:12px;padding:3px 10px;cursor:pointer;margin:0 4px}
 #toast button{background:none;border:0;color:var(--acc);font:inherit;font-weight:600;margin-left:12px;cursor:pointer;padding:0}
 #shield{position:fixed;inset:0;z-index:80;background:var(--bg);display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--sub);user-select:none}
@@ -251,6 +252,8 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
     <div id="list"></div>
     <div class="sfoot">
       <span id="status"><span class="dot" id="dot"></span>未连接</span>
+      <button class="ico" id="hidSw" title="暗格：显示 / 收起（Ctrl+Shift+H）"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/><path d="M10 8h4M10 16h4"/></svg></button>
+      <button class="ico" id="shieldSw" title="防窥模式：整屏盖住（Ctrl+Shift+L）"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg></button>
       <button class="ico" id="modeSw" title="切换 离线 / 同步 模式"></button>
       <button class="ico" id="syncBtn" title="立即同步"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button>
       <div class="menu" id="setMenu"><button class="ico" title="设置"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><div class="pop">
@@ -267,8 +270,6 @@ details summary{font-size:12.5px;color:var(--sub);cursor:pointer;margin-top:10px
         <button id="shortcuts">快捷键</button>
         <hr>
         <button id="trashBtn">回收站…</button>
-        <button id="hidBtn" style="display:none"></button>
-        <button id="shieldBtn">防窥模式（Ctrl+Shift+L）</button>
         <button id="idleBtn">闲置自动锁定：15 分钟</button>
         <button id="lock">锁定（回到登录页）</button>
         <button id="logout" class="danger">退出并清除本机信息</button>
@@ -337,7 +338,7 @@ function toast(m, act, fn, ms) {
 let showH = false;
 const vis = n => !n.tr && (!n.h || showH);
 function hidCount() { return data.notes.filter(n => n.h && !n.tr).length; }
-function hidLabel() { const k = hidCount(), b = $("hidBtn"); if (!b) return; b.style.display = k ? "" : "none"; b.textContent = "暗格：" + k + " 篇 · " + (showH ? "收起" : "显示") + "（Ctrl+Shift+H）"; }
+function hidLabel() { const b = $("hidSw"); b.classList.toggle("on", showH); b.title = showH ? "暗格已打开：点一下收起（Ctrl+Shift+H）" : "暗格：显示收进去的笔记（Ctrl+Shift+H）"; }
 function setShowH(v, quiet) { if (showH === v) return; showH = v; if (!v && current != null) { const n = find(current); if (n && n.h) select(null); } lastListSig = ""; refresh(); if (!quiet) toast(v ? "已显示暗格笔记 · 切走窗口会自动收起" : "暗格已收起"); }
 function setHidden(n, v) {
   if (!n) return; flushEdit();
@@ -1197,8 +1198,8 @@ function openTrash() {
 }
 $("trashBtn").onclick = openTrash;
 $("hidOut").onclick = () => setHidden(find(current), false);
-$("hidBtn").onclick = e => { e.stopPropagation(); setShowH(!showH); };
-$("shieldBtn").onclick = e => { e.stopPropagation(); shield(true); };
+$("hidSw").onclick = () => { if (!showH && !hidCount()) { toast("暗格是空的：右键一篇 → 收进暗格"); return; } setShowH(!showH); };
+$("shieldSw").onclick = () => shield(true);
 $("shield").ondblclick = () => shield(false);
 
 // ================= 闲置自动锁定 =================
